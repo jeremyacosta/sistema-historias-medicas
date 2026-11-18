@@ -19,6 +19,7 @@ from app.db.session import get_db
 from app.core.security import get_current_user, require_roles, hash_password
 from app.models.usuario import Usuario, Rol
 from app.models.security import AuditoriaAcceso
+from app.models.receta import RecetaMedica001
 
 router = APIRouter(prefix="/admin", tags=["Administración M4"])
 
@@ -267,3 +268,109 @@ def telemetria(
         uptime_servidor=platform.node(),
         timestamp=datetime.now(timezone.utc),
     )
+
+
+# ── Verificación Forense de Integridad Criptográfica SHA-256 ─────────────────
+
+class VerificarIntegridadIn(BaseModel):
+    folio: str = Field(..., description="Folio oficial, ej: REC-2026-000001")
+    hash_esperado: Optional[str] = Field(None, description="Hash SHA-256 a cotejar (opcional)")
+
+
+class VerificarIntegridadOut(BaseModel):
+    folio: str
+    tipo_documento: str
+    autentico: bool
+    hash_en_bd: str
+    hash_recalculado: str
+    coincide_hash_recalculado: bool
+    coincide_con_hash_esperado: Optional[bool] = None
+    fecha_emision: Optional[str] = None
+    medico_emisor: Optional[str] = None
+    paciente_cedula: Optional[str] = None
+    dictamen: str
+    marca_tiempo: datetime
+
+
+@router.post(
+    "/verificar-integridad",
+    response_model=VerificarIntegridadOut,
+    summary="Verificación forense de integridad SHA-256 de recetas y documentos oficiales",
+)
+def verificar_integridad_documento(
+    payload: VerificarIntegridadIn,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_roles("admin")),
+):
+    import hashlib
+
+    folio = payload.folio.strip().upper()
+
+    # Buscar en tabla de recetas oficiales
+    receta = db.query(RecetaMedica001).filter(RecetaMedica001.folio == folio).first()
+
+    if not receta:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Documento con folio '{folio}' no encontrado en los registros oficiales.",
+        )
+
+    # Recalcular hash original con la misma fórmula de recetas.py
+    # raw = f"{folio}|{cedula_paciente}|{medico_cedula}|{rp.strip()}|{fecha}|MPPS-DS7"
+    raw_str = (
+        f"{receta.folio}|{receta.cedula_paciente}|{receta.medico_cedula}|"
+        f"{receta.prescripcion_rp.strip()}|{receta.fecha_emision.isoformat()}|MPPS-DS7"
+    )
+    hash_recalculado = hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
+    hash_bd = receta.hash_integridad
+
+    coincide_recalculado = (hash_recalculado == hash_bd)
+    coincide_esperado = None
+    if payload.hash_esperado:
+        coincide_esperado = (payload.hash_esperado.strip().lower() == hash_bd.lower())
+
+    autentico = coincide_recalculado and (coincide_esperado is not False)
+
+    if autentico:
+        dictamen = (
+            "INTEGRIDAD FORENSE CERTIFICADA: El documento no ha sufrido modificaciones. "
+            "El hash SHA-256 coincide exactamente con el sello criptográfico institucional "
+            "registrado al momento de la emisión médica."
+        )
+    else:
+        dictamen = (
+            "ALERTA FORENSE - INTEGRIDAD VULNERADA: El contenido del documento difiere "
+            "del registro original inmutable. Posible alteración en la prescripción médica, "
+            "médico emisor o fecha de emisión."
+        )
+
+    # Registrar evento en auditoria_accesos
+    db.add(AuditoriaAcceso(
+        usuario_id=current_user.id,
+        usuario_cedula=current_user.cedula,
+        usuario_rol="admin",
+        accion="VERIFICACION_INTEGRIDAD",
+        descripcion=f"Verificación forense folio {folio} — Resultado: {'AUTÉNTICO' if autentico else 'ALTERADO'}",
+        modulo="Auditoria M7",
+        entidad="recetas_medicas",
+        ip_origen="127.0.0.1",
+        exitoso=autentico,
+        registrado_en=datetime.now(timezone.utc),
+    ))
+    db.commit()
+
+    return VerificarIntegridadOut(
+        folio=folio,
+        tipo_documento="Receta Médica Oficial Formato 001 MPPS",
+        autentico=autentico,
+        hash_en_bd=hash_bd,
+        hash_recalculado=hash_recalculado,
+        coincide_hash_recalculado=coincide_recalculado,
+        coincide_con_hash_esperado=coincide_esperado,
+        fecha_emision=receta.fecha_emision.isoformat() if receta.fecha_emision else None,
+        medico_emisor=receta.medico_nombre,
+        paciente_cedula=receta.cedula_paciente,
+        dictamen=dictamen,
+        marca_tiempo=datetime.now(timezone.utc),
+    )
+
