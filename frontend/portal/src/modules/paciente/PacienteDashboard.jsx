@@ -18,6 +18,7 @@ import {
 import Formato001Modal from '../../components/formatos/Formato001Modal'
 import ModalEditarDatosVitales from '../../components/paciente/ModalEditarDatosVitales'
 import ModalEditarDatosPersonales from '../../components/paciente/ModalEditarDatosPersonales'
+import SeccionExamenesPaciente from '../../components/paciente/SeccionExamenesPaciente'
 
 // ── SVG Íconos Médicos Vectoriales ───────────────────────────
 const IconQr = () => (
@@ -28,6 +29,11 @@ const IconQr = () => (
 const IconDocument = () => (
   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+  </svg>
+)
+const IconLab = () => (
+  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M9 3h6m-6 0a1 1 0 00-1 1v5.586L4.293 14.293A1 1 0 004 15v3a2 2 0 002 2h12a2 2 0 002-2v-3a1 1 0 00-.293-.707L15 9.586V4a1 1 0 00-1-1m-6 0h6" />
   </svg>
 )
 const IconHistory = () => (
@@ -106,6 +112,8 @@ export default function PacienteDashboard() {
   const path = location.pathname
   const tabActiva = path.includes('/paciente/recetas')
     ? 'recetas'
+    : path.includes('/paciente/examenes')
+    ? 'examenes'
     : path.includes('/paciente/historial')
     ? 'historial'
     : path.includes('/paciente/privacidad')
@@ -238,6 +246,7 @@ export default function PacienteDashboard() {
           {[
             { id: 'general', label: 'Carnet QR & Ficha Vital', path: '/paciente/dashboard', icon: <IconQr /> },
             { id: 'recetas', label: 'Mis Récipes Digitales (F-001)', path: '/paciente/recetas', icon: <IconDocument /> },
+            { id: 'examenes', label: 'Exámenes y Rayos X', path: '/paciente/examenes', icon: <IconLab /> },
             { id: 'historial', label: 'Historial de Consultas', path: '/paciente/historial', icon: <IconHistory /> },
             { id: 'privacidad', label: 'Consentimiento & Soberanía', path: '/paciente/privacidad', icon: <IconShield /> },
           ].map((tab) => {
@@ -552,6 +561,16 @@ export default function PacienteDashboard() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* ════════════════════════════════════════════════════════
+          VISTA 3B: EXÁMENES Y RAYOS X (Ruta: /paciente/examenes)
+      ════════════════════════════════════════════════════════ */}
+      {(tabActiva === 'examenes' || tabActiva === 'general') && (
+        <SeccionExamenesPaciente
+          cedula={datosPaciente.cedula}
+          historia={datosPaciente.historia}
+        />
       )}
 
       {/* ════════════════════════════════════════════════════════

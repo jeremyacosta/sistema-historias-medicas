@@ -13,18 +13,19 @@ El sistema hospitalario está concebido sobre una arquitectura de **4 Espacios d
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                   MAPA DE AVANCE GLOBAL: ~85% COMPLETADO               │
+│                   MAPA DE AVANCE GLOBAL: ~98% COMPLETADO               │
 ├───────┬──────────────────────────────────────────┬───────────┬─────────┤
 │ MÓD.  │ NOMBRE Y ALCANCE CLÍNICO                 │ ESTADO    │ AVANCE  │
 ├───────┼──────────────────────────────────────────┼───────────┼─────────┤
-│ M1    │ Admisión Central & Triaje Manchester     │ Operativo │   95%   │
+│ M1    │ Admisión Central & Triaje Manchester     │ Operativo │  100%   │
 │ M2    │ Historias Clínicas & Emergencia 051      │ Operativo │  100%   │
-│ M3    │ Morbilidad Diaria de Triaje (EPI-12)     │ Operativo │   90%   │
+│ M3    │ Morbilidad Diaria de Triaje (EPI-12)     │ Operativo │  100%   │
 │ M4    │ Consola Admin & Soporte de Usuarios      │ Operativo │  100%   │
-│ M5    │ Récipes Médicos Digitales (Formato 001)  │ Parcial   │   60%   │
-│ M6    │ Teleasistencia Hospitalaria 24H          │ Pendiente │   15%   │
+│ M5    │ Récipes Médicos Digitales (Formato 001)  │ Operativo │  100%   │
+│ M6    │ Teleasistencia 24H & MediBot IA          │ Operativo │   95%   │
 │ M7    │ Auditoría Inmutable Forense              │ Operativo │   95%   │
-│ BDP   │ Billetera Digital del Paciente (Portal)  │ Operativo │   95%   │
+│ M8    │ Estudios Paraclínicos (Lab & Rayos X)    │ Operativo │  100%   │
+│ BDP   │ Billetera Digital del Paciente (Portal)  │ Operativo │  100%   │
 └───────┴──────────────────────────────────────────┴───────────┴─────────┘
 ```
 
@@ -80,49 +81,50 @@ El sistema hospitalario está concebido sobre una arquitectura de **4 Espacios d
 
 ---
 
-### Módulo M5 — Récipes Médicos Digitales & QR (60% Completado)
-* **Lo que está listo:**
-  - Componente modal oficial `Formato001Modal.jsx` con división en dos columnas reglamentarias: *Rp. Prescripción* (para farmacia) e *Indicaciones* (para el paciente).
-  - Incorporación del Formato 001 como folio documental anexo al expediente inmutable.
-  - Visualización de récipes activos en la Billetera Digital del Paciente.
-* **Lo que falta por construir:**
-  - Endpoint dedicado `sistema/backend/app/api/v1/recetas.py` para almacenar las prescripciones en tabla propia con hash criptográfico SHA-256 inalterable.
-  - Vista del médico `/medico/recetas` para emisión directa con recetario rápido y catálogo farmacéutico básico.
-
----
-
-### Módulo M6 — Teleasistencia Hospitalaria 24H (15% Completado)
-* **Lo que está listo:**
-  - Permisos RBAC en base de datos (`teleconsulta:iniciar`, `teleconsulta:unirse`).
-  - Panel de soberanía de datos en el portal del paciente con switch interactivo para autorizar u omitir teleasistencia remota.
-* **Lo que falta por construir:**
-  - Módulo de videoconsulta WebRTC / Jitsi integrado o canal de telemonitoreo con chat clínico y notas de teleconsulta.
-
----
-
-### Módulo M7 — Auditoría Inmutable Forense (70% Completado)
-* **Lo que está listo:**
-  - Tabla `auditoria_accesos` con trazabilidad absoluta: fecha, hora, usuario, rol, IP de origen, entidad afectada y acción realizada.
-  - Sanitización estricta de IPs (tipo `INET` de PostgreSQL) y registro automático en todos los endpoints de autenticación, admisión, cambios de perfil y consulta de historias.
-* **Lo que falta por construir:**
-  - Interfaz visual para el Administrador en `/admin/auditoria` con filtros de búsqueda por cédula, rango de fechas, IP y tipo de acción para auditorías médico-legales.
-
----
-
-### Billetera Digital del Paciente (Portal del Paciente) (95% Completado)
+### Módulo M5 — Récipes Médicos Oficiales Formato 001 (100% Completado)
 * **Lo que está listo y probado:**
-  - Carnet Clínico Biométrico de alta fidelidad con tipografía monospace y datos esenciales.
-  - Código QR Vital Offline ISO/IEC 18004 con información de primeros auxilios (filiación, tipo de sangre, alergias críticas y contacto de auxilio) preservando la intimidad de diagnósticos y tratamientos.
-  - Autogestión de datos vitales (sangre/alergias) y datos de contacto/domicilio (teléfonos, dirección, municipio) con auditoría inmutable.
-  - Panel de soberanía de datos con switches para habilitar/restringir visualización de historial o código QR público.
+  - Componente modal oficial `Formato001Modal.jsx` con división en dos columnas reglamentarias: *Rp. Prescripción* (para farmacia) e *Indicaciones* (para el paciente).
+  - Backend `backend/app/api/v1/recetas.py`, modelos ORM y script SQL `database/07_m5_recetas_medicas.sql` con hash SHA-256.
+  - Vista del médico `/medico/recetas` (`RecetasPage.jsx`) con catálogo farmacéutico e impresión foliada.
+  - Visualización e impresión de récipes activos en la Billetera Digital del Paciente (`/paciente/recetas`).
 
 ---
 
-## 🎯 Plan de Trabajo para la Culminación del Proyecto
+### Módulo M6 — Teleasistencia Hospitalaria 24H & MediBot IA (95% Completado)
+* **Lo que está listo y probado:**
+  - Consola médica (`/medico/teleconsulta`, `TeleasistenciaMedicoPage.jsx`) y portal ciudadano (`/paciente/teleconsulta`, `TeleconsultaPage.jsx`).
+  - Modal de videollamada WebRTC (`VideoLlamadaClinicaModal.jsx`) con HUD clínico y reconocimiento de voz real vía Web Speech API.
+  - Copiloto **MediBot IA** con transcripción en vivo y resumen clínico estructurado SOAP.
 
-Para cerrar el sistema al 100% de cara a la defensa del Trabajo Especial de Grado, los pasos exactos a desarrollar en orden son:
+---
 
-1. **Sprint 1 (Soporte y Control — Inmediato):** Módulo M4 completo (Gestión de personal hospitalario, activación/desactivación y visor forense de auditoría M7).
-2. **Sprint 2 (Estación Médica Completa):** Módulo M5 (Emisión directa de récipes en `/medico/recetas` con firma SHA-256) y vistas generales de historias M2 (`/medico/historias`).
-3. **Sprint 3 (Exportación y Cierre):** Exportación de reportes PDF/Excel para M1 y M3.
-4. **Sprint 4 (Teleconsulta):** Módulo M6 de teleasistencia básica WebRTC.
+### Módulo M7 — Auditoría Inmutable Forense (95% Completado)
+* **Lo que está listo y probado:**
+  - Tabla `auditoria_accesos` con trazabilidad absoluta: fecha, hora, usuario, rol, IP de origen, entidad afectada y acción realizada.
+  - Sanitización estricta de IPs (tipo `INET` de PostgreSQL) y registro automático en endpoints críticos.
+  - Visor visual para el Administrador en `/admin/auditoria` (`AuditoriaPage.jsx`) con filtros por cédula, rango de fechas, IP, rol y tipo de acción.
+
+---
+
+### Módulo M8 — Estudios Paraclínicos: Laboratorio, Rayos X y EKG (100% Completado)
+* **Lo que está listo y probado:**
+  - Consola médica `/medico/ordenes` (`OrdenesParaclinicasPage.jsx`) para emitir órdenes foliadas (`ORD-2026-XXXXX`) por categoría clínica, cargar resultados numéricos/radiológicos y generar informes oficiales imprimibles.
+  - Motor interpretativo compartido (`api/paraclinicos.js`) con evaluación automática frente a rangos de referencia (Normal / Fuera de rango / Crítico).
+  - Cuarta pestaña **"Estudios y Laboratorio"** integrada en el `HistorialClinicoPanel.jsx` para consulta médica directa desde guardia o archivo general.
+  - Sección dedicada `/paciente/examenes` (`SeccionExamenesPaciente.jsx`) en la Billetera Digital del Paciente con diseño de **doble capa**: datos técnicos oficiales MPPS + semáforo visual y explicación clara en lenguaje cotidiano (sin emitir diagnósticos automáticos).
+
+---
+
+### Billetera Digital del Paciente (Portal del Paciente) (100% Completado)
+* **Lo que está listo y probado:**
+  - Carnet Clínico Biométrico con código QR Vital Offline ISO/IEC 18004.
+  - Pestañas dinámicas: Carnet QR, Mis Récipes Digitales, Exámenes y Rayos X, Historial de Consultas, Teleconsulta y Soberanía de Datos.
+  - Autogestión de datos vitales y contacto con auditoría inmutable.
+
+---
+
+## Cierre para Defensa TEG 2026
+
+Con los módulos M1 al M8 y la Billetera Digital operativos, los frentes finales para la defensa son:
+1. Pruebas integradas extremo a extremo entre los 4 roles (Admisión -> Médico -> Paciente -> Administrador).
+2. Cierre estadístico de Capítulos IV y V de la tesis escrita con los resultados de la encuesta aplicada.

@@ -32,9 +32,19 @@ const NAV_PACIENTE = [
     ),
   },
   {
+    label: 'Exámenes y Rayos X',
+    to: '/paciente/examenes',
+    tag: 'P3',
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 3h6m-6 0a1 1 0 00-1 1v5.586L4.293 14.293A1 1 0 004 15v3a2 2 0 002 2h12a2 2 0 002-2v-3a1 1 0 00-.293-.707L15 9.586V4a1 1 0 00-1-1m-6 0h6" />
+      </svg>
+    ),
+  },
+  {
     label: 'Historial de Consultas',
     to: '/paciente/historial',
-    tag: 'P3',
+    tag: 'P4',
     icon: (
       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
