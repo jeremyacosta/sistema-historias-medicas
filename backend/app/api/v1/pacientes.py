@@ -39,7 +39,7 @@ def _limpiar_ip(ip: Optional[str]) -> str:
 async def listar_pacientes(
     q: Optional[str] = Query(None, description="Búsqueda por cédula, nombre, apellido o historia"),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "admision", "medico")),
+    current_user: Usuario = Depends(require_roles("admision", "medico")),
 ):
     """
     Lista todos los pacientes registrados en la base de datos PostgreSQL.
@@ -70,7 +70,7 @@ async def registrar_paciente(
     payload: PacienteCreateRequest,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "admision")),
+    current_user: Usuario = Depends(require_roles("admision", "medico")),
 ):
     """
     Apertura oficial de expediente clínico (Formato 052 Parte 1).
@@ -189,7 +189,7 @@ async def registrar_paciente(
 async def buscar_pacientes(
     q: str = Query(..., min_length=2, description="Cédula, nombre o apellido"),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "admision", "medico")),
+    current_user: Usuario = Depends(require_roles("admision", "medico")),
 ):
     """
     Búsqueda rápida de pacientes por cédula, nombre o apellido.

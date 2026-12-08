@@ -6,7 +6,17 @@ Instituto Municipal de Salud Ana Francisca Pérez de León.
 """
 
 from fastapi import APIRouter
-from app.api.v1 import auth, pacientes, historias, morbilidad, admin, recetas
+from app.api.v1 import (
+    auth,
+    pacientes,
+    historias,
+    morbilidad,
+    admin,
+    recetas,
+    citas,
+    notas,
+    laboratorio,
+)
 
 api_router = APIRouter(prefix="/api/v1")
 
@@ -17,3 +27,6 @@ api_router.include_router(historias.router)
 api_router.include_router(morbilidad.router)
 api_router.include_router(admin.router)
 api_router.include_router(recetas.router)
+api_router.include_router(citas.router)
+api_router.include_router(notas.router)
+api_router.include_router(laboratorio.router)

@@ -42,18 +42,32 @@ const USUARIOS_DEMO = {
     },
     permisos: [
       'paciente:leer', 'paciente:crear', 'paciente:actualizar',
-      'historia:leer',
+      'morbilidad:generar', 'morbilidad:leer',
       'triaje:leer', 'triaje:crear',
       'reporte:leer',
     ],
   },
-  '12345678': {
+  '99000001': {
     usuario: {
       id: 'usr-sys-001',
+      cedula: '99000001',
+      nombre: 'Jesús',
+      apellido: 'González',
+      nombre_completo: 'Ing. Jesús González',
+      email: 'jdgreiter@gmail.com',
+      telefono: '+58 416-3411685',
+      rol: 'admin',
+      debe_cambiar_pass: false,
+    },
+    permisos: ['admin:total'],
+  },
+  '12345678': {
+    usuario: {
+      id: 'usr-sys-002',
       cedula: '12345678',
-      nombre: 'Carlos',
-      apellido: 'Medina',
-      nombre_completo: 'Carlos Medina',
+      nombre: 'Admin',
+      apellido: 'Sistema',
+      nombre_completo: 'Admin Sistema',
       email: 'admin@perezdeleon.gob.ve',
       rol: 'admin',
       debe_cambiar_pass: false,
@@ -120,7 +134,8 @@ export const login = async (cedula, password) => {
     }
     return data
   } catch (err) {
-    if (USUARIOS_DEMO[cedulaLimpia]) {
+    // Solo activar modo demo local si el servidor no responde (sin response HTTP)
+    if (!err.response && USUARIOS_DEMO[cedulaLimpia]) {
       const demoMatch = USUARIOS_DEMO[cedulaLimpia]
       const rol = demoMatch.usuario.rol
       localStorage.setItem('access_token', `demo-token-${rol}`)
@@ -208,7 +223,7 @@ export const getMe = async () => {
     if (token?.startsWith('demo-token-')) {
       if (token.includes('paciente')) return USUARIOS_DEMO['30047210']
       if (token.includes('admision')) return USUARIOS_DEMO['25333444']
-      if (token.includes('admin'))    return USUARIOS_DEMO['12345678']
+      if (token.includes('admin'))    return USUARIOS_DEMO['99000001']
       return USUARIOS_DEMO['18765432']
     }
     throw err

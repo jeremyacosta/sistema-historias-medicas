@@ -8,7 +8,8 @@
 
 import { useState, useEffect } from 'react'
 import { obtenerHistorialPacienteBackend } from '../../api/pacientes'
-import { getOrdenesPorPaciente } from '../../api/paraclinicos'
+import { listarOrdenesPacienteAsync } from '../../api/paraclinicos'
+import VisorPlacaModal from '../laboratorio/VisorPlacaModal'
 
 // ── SVG Íconos médicos vectoriales ───────────────────────────
 const IconAlert = () => (
@@ -50,6 +51,8 @@ const IconClose = () => (
 export default function HistorialClinicoPanel({ paciente, onClose }) {
   const [tabActiva, setTabActiva] = useState('emergencias')
   const [historiasBackend, setHistoriasBackend] = useState([])
+  const [ordenesParaclinicas, setOrdenesParaclinicas] = useState([])
+  const [placaActiva, setPlacaActiva] = useState(null)
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -72,9 +75,15 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
       } catch (err) {
         console.warn('[HistorialClinicoPanel] Fallback a datos mock:', err.message)
       }
+      try {
+        const ords = await listarOrdenesPacienteAsync(paciente.cedula, paciente.historia)
+        if (Array.isArray(ords)) setOrdenesParaclinicas(ords)
+      } catch (err) {
+        console.warn('[HistorialClinicoPanel] Error cargando paraclínicos:', err.message)
+      }
     }
     cargarHistorial()
-  }, [paciente?.cedula])
+  }, [paciente?.cedula, paciente?.historia])
 
   if (!paciente) return null
 
@@ -142,8 +151,6 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
     { fecha: '18/10 23:30', ta: '135/85', spo2: '97%', fc: '82 lpm', temp: '36.8 °C' },
     { fecha: '04/09 14:15', ta: '110/70', spo2: '98%', fc: '88 lpm', temp: '38.6 °C' },
   ]
-
-  const ordenesParaclinicas = getOrdenesPorPaciente(paciente.cedula, paciente.historia)
 
   return (
     <div className="bg-white rounded-3xl border border-slate-300 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
@@ -466,10 +473,20 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
                       {ord.resultados?.imagenologia?.length > 0 && (
                         <div className="space-y-2">
                           {ord.resultados.imagenologia.map((img, idx) => (
-                            <div key={idx} className="p-3 rounded-xl bg-blue-50/40 border border-blue-200 space-y-1">
-                              <div className="flex items-center justify-between">
+                            <div key={idx} className="p-3 rounded-xl bg-blue-50/40 border border-blue-200 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <span className="font-black text-blue-900">{img.titulo}</span>
-                                <span className="font-mono text-[10px] text-slate-500">{img.fecha}</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-[10px] text-slate-500">{img.fecha}</span>
+                                  {img.imagenUrl && (
+                                    <button
+                                      onClick={() => setPlacaActiva(img)}
+                                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                                    >
+                                      Ver Placa Digital
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                               <p className="text-slate-700"><strong>Hallazgo técnico:</strong> {img.hallazgoTecnico}</p>
                               <p className="text-blue-900 font-semibold"><strong>Conclusión:</strong> {img.conclusion}</p>
@@ -492,6 +509,14 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
         )}
 
       </div>
+
+      {placaActiva && (
+        <VisorPlacaModal
+          estudio={placaActiva}
+          pacienteNombre={paciente.nombre}
+          onClose={() => setPlacaActiva(null)}
+        />
+      )}
     </div>
   )
 }

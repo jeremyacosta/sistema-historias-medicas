@@ -6,10 +6,12 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
+import { listarCitas, cambiarEstadoCita } from '../../api/citas'
+import { listarRecetasBackend } from '../../api/clinico'
 import HistorialClinicoPanel from '../../components/historias/HistorialClinicoPanel'
 
 // ── Pacientes activos en guardia (datos demo) ─────────────────
@@ -55,6 +57,14 @@ const TRIAJE_CONFIG = {
   'V':  { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   dot: '#2563EB' },
 }
 
+const CITA_ESTADO_BADGE = {
+  programada:  { label: 'Programada',  cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  en_espera:   { label: 'En espera',   cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  en_consulta: { label: 'En consulta', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  atendida:    { label: 'Atendida',    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  cancelada:   { label: 'Cancelada',   cls: 'bg-slate-100 text-slate-500 border-slate-200' },
+}
+
 // ── SVG Íconos médicos ────────────────────────────────────────
 const IconHistoria = () => (
   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -71,9 +81,9 @@ const IconNota = () => (
     <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
   </svg>
 )
-const IconPulso = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9 19V6l2 5 3-11 3 10 2-4" />
+const IconPlaca = () => (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
   </svg>
 )
 
@@ -82,6 +92,46 @@ export default function MedicoDashboard() {
   const navigate    = useNavigate()
   const [pacienteActivo, setPacienteActivo] = useState(null)
   const [tabActivo, setTabActivo] = useState('guardia')
+  const [citasCola, setCitasCola] = useState([])
+  const [totalRecetas, setTotalRecetas] = useState(0)
+  const [cargandoCitas, setCargandoCitas] = useState(true)
+
+  const cargarDashboard = useCallback(async () => {
+    setCargandoCitas(true)
+    try {
+      const [citasRes, recetasRes] = await Promise.all([
+        listarCitas().catch(() => []),
+        listarRecetasBackend().catch(() => null),
+      ])
+      if (Array.isArray(citasRes)) {
+        setCitasCola(citasRes)
+      }
+      if (Array.isArray(recetasRes)) {
+        setTotalRecetas(recetasRes.length)
+      }
+    } finally {
+      setCargandoCitas(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    cargarDashboard()
+  }, [cargarDashboard])
+
+  const handleActualizarCita = async (citaId, nuevoEstado) => {
+    try {
+      await cambiarEstadoCita(citaId, nuevoEstado)
+      setCitasCola((prev) =>
+        prev.map((c) => (c.id === citaId ? { ...c, estado: nuevoEstado } : c))
+      )
+    } catch (err) {
+      alert(err.response?.data?.detail || 'No se pudo actualizar el estado de la cita.')
+    }
+  }
+
+  const citasPendientes = citasCola.filter(
+    (c) => c.estado !== 'atendida' && c.estado !== 'cancelada'
+  )
 
   const nombreMedico = usuario?.nombre_completo || 'Dr. Médico de Guardia'
   const inicialesM   = `${usuario?.nombre?.[0] || 'M'}${usuario?.apellido?.[0] || 'D'}`
@@ -115,13 +165,13 @@ export default function MedicoDashboard() {
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-[10px] font-bold bg-white/20 border border-white/30 px-2 py-0.5 rounded-full tracking-widest uppercase">
-                  Guardia Médica Activa
+                  Guardia y Consulta Externa Activa
                 </span>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               </div>
               <h2 className="text-xl font-black leading-tight">{nombreMedico}</h2>
               <p className="text-blue-200 text-xs font-medium mt-0.5">
-                Médico de Guardia · MPPS N° {usuario?.cedula || '—'} · Emergencia Adultos
+                Médico Tratante · C.I. {usuario?.cedula || '—'} · Instituto Ana Francisca Pérez de León
               </p>
             </div>
           </div>
@@ -129,11 +179,18 @@ export default function MedicoDashboard() {
           {/* Acciones rápidas */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
+              onClick={() => navigate('/medico/ordenes')}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold transition-all duration-150 active:scale-[0.97] cursor-pointer"
+            >
+              <IconPlaca />
+              Placas / Lab
+            </button>
+            <button
               onClick={() => navigate('/medico/historias')}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold transition-all duration-150 active:scale-[0.97] cursor-pointer"
             >
               <IconHistoria />
-              Nueva Historia
+              Historias
             </button>
             <button
               onClick={() => navigate('/medico/recetas')}
@@ -148,10 +205,10 @@ export default function MedicoDashboard() {
         {/* KPIs en fila */}
         <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-white/15">
           {[
-            { label: 'Pacientes en Guardia', valor: '3',       dot: '#34d399' },
-            { label: 'Triaje Nivel II activo', valor: '1',    dot: '#f97316' },
-            { label: 'Sin médico asignado',   valor: '2',     dot: '#fbbf24' },
-            { label: 'Récipes emitidos hoy',  valor: '7',     dot: '#818cf8' },
+            { label: 'Citas en Espera',       valor: String(citasPendientes.length), dot: '#38bdf8' },
+            { label: 'Total Citas Agenda',    valor: String(citasCola.length),       dot: '#34d399' },
+            { label: 'Pacientes en Guardia',  valor: String(PACIENTES_GUARDIA.length), dot: '#f97316' },
+            { label: 'Récipes Registrados',   valor: String(totalRecetas),           dot: '#818cf8' },
           ].map((k) => (
             <div key={k.label} className="space-y-0.5">
               <div className="flex items-center gap-1">
@@ -167,12 +224,12 @@ export default function MedicoDashboard() {
       {/* ══════════════════════════════════════════════════════
           ACCIONES RÁPIDAS DE GUARDIA
       ══════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
             icon: <IconHistoria />,
             titulo: 'Historias Médicas',
-            desc: 'F-001 · F-051 · Notas de evolución',
+            desc: 'F-001 · F-051 · Expedientes clínicos',
             badge: 'M2',
             color: '#2563EB',
             ruta: '/medico/historias',
@@ -192,6 +249,14 @@ export default function MedicoDashboard() {
             badge: 'M2',
             color: '#0ea5e9',
             ruta: '/medico/notas',
+          },
+          {
+            icon: <IconPlaca />,
+            titulo: 'Placas y Paraclínicos',
+            desc: 'Visor digital Traumatología RX y Lab',
+            badge: 'M8',
+            color: '#0d9488',
+            ruta: '/medico/ordenes',
           },
         ].map((acc) => (
           <button
@@ -217,6 +282,112 @@ export default function MedicoDashboard() {
             <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{acc.desc}</p>
           </button>
         ))}
+      </div>
+
+      {/* ══════════════════════════════════════════════════════
+          COLA DE CONSULTA EXTERNA Y ESPECIALIDADES (DESDE ADMISIÓN)
+      ══════════════════════════════════════════════════════ */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <h3 className="text-sm font-black text-slate-900">Cola de Citas — Consulta Externa y Especialidades</h3>
+            <span className="text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded-full">
+              {citasPendientes.length} por atender
+            </span>
+          </div>
+          <button
+            onClick={cargarDashboard}
+            disabled={cargandoCitas}
+            className="text-[11px] font-bold text-blue-600 hover:text-blue-800 px-3 py-1 rounded-lg border border-blue-200 hover:bg-blue-50 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {cargandoCitas ? 'Sincronizando...' : 'Actualizar Cola'}
+          </button>
+        </div>
+
+        {citasCola.length === 0 ? (
+          <div className="px-6 py-10 text-center text-xs text-slate-400">
+            No hay citas asignadas desde Admisión para mostrar en este turno.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  {['Código', 'Paciente', 'Especialidad / Consultorio', 'Fecha / Hora', 'Tipo', 'Estado', 'Acciones'].map((h) => (
+                    <th key={h} className="px-4 py-2.5 text-left text-[9px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {citasCola.map((c) => {
+                  const est = CITA_ESTADO_BADGE[c.estado] || CITA_ESTADO_BADGE.programada
+                  return (
+                    <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">
+                        {c.codigo_cita}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <p className="font-bold text-slate-900">{c.nombre_paciente}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">
+                          C.I. {c.cedula_paciente} · {c.numero_historia || 'Sin historia'}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <p className="font-bold text-slate-800">{c.servicio}</p>
+                        <p className="text-[10px] text-slate-500">{c.consultorio || 'Consultorio por asignar'}</p>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-700">
+                        {c.fecha_cita} · {c.hora_cita}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap uppercase text-[10px] font-bold text-slate-600">
+                        {c.tipo_atencion || 'primera_vez'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-black ${est.cls}`}>
+                          {est.label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => setPacienteActivo({
+                              historia: c.numero_historia || 'HPL-2026',
+                              nombre: c.nombre_paciente,
+                              cedula: c.cedula_paciente,
+                              servicio_actual: c.servicio,
+                            })}
+                            className="text-[10px] font-bold px-2.5 py-1 rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50 cursor-pointer"
+                          >
+                            Ver Historia
+                          </button>
+                          {(c.estado === 'programada' || c.estado === 'en_espera') && (
+                            <button
+                              onClick={() => handleActualizarCita(c.id, 'en_consulta')}
+                              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+                            >
+                              Atender
+                            </button>
+                          )}
+                          {c.estado === 'en_consulta' && (
+                            <button
+                              onClick={() => handleActualizarCita(c.id, 'atendida')}
+                              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                            >
+                              Finalizar
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* ══════════════════════════════════════════════════════

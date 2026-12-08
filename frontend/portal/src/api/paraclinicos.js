@@ -426,3 +426,111 @@ export function cargarResultadoOrden(folio, resultados) {
   guardarStorage(actualizadas)
   return actualizadas
 }
+
+// ── Funciones Async conectadas a FastAPI / PostgreSQL ────────
+import apiClient, { getData } from './client'
+
+const isDemoSession = () => {
+  const token = localStorage.getItem('access_token') || ''
+  return token.startsWith('demo-token-')
+}
+
+export async function listarOrdenesParaclinicasAsync(params = {}) {
+  try {
+    const res = await apiClient.get('/laboratorio/ordenes', { params })
+    return getData(res) || []
+  } catch (err) {
+    if (isDemoSession()) return getOrdenesParaclinicas()
+    throw err
+  }
+}
+
+export async function listarOrdenesPacienteAsync(cedula, historia = '') {
+  try {
+    const res = await apiClient.get('/laboratorio/ordenes', { params: { cedula } })
+    return getData(res) || []
+  } catch (err) {
+    if (isDemoSession()) return getOrdenesPorPaciente(cedula, historia)
+    throw err
+  }
+}
+
+export async function listarMisOrdenesPacienteAsync(cedula, historia = '') {
+  try {
+    const res = await apiClient.get('/laboratorio/mis-ordenes')
+    return getData(res) || []
+  } catch (err) {
+    if (isDemoSession()) return getOrdenesPorPaciente(cedula, historia)
+    throw err
+  }
+}
+
+export async function crearOrdenParaclinicaAsync(nuevaOrden) {
+  try {
+    const res = await apiClient.post('/laboratorio/ordenes', {
+      cedula_paciente: String(nuevaOrden.cedula || '').replace(/\D/g, ''),
+      servicio: nuevaOrden.servicio,
+      examenes: nuevaOrden.examenes,
+      motivo: nuevaOrden.motivo,
+      prioridad: nuevaOrden.prioridad,
+    })
+    return getData(res)
+  } catch (err) {
+    if (isDemoSession()) return crearOrdenParaclinica(nuevaOrden).orden
+    throw err
+  }
+}
+
+export async function cargarResultadoOrdenAsync(folio, resultados) {
+  try {
+    const res = await apiClient.patch(`/laboratorio/ordenes/${folio}/resultados`, {
+      validado_por: resultados.validadoPor,
+      laboratorio: resultados.laboratorio || [],
+      imagenologia: resultados.imagenologia || [],
+    })
+    return getData(res)
+  } catch (err) {
+    if (isDemoSession()) {
+      const lista = cargarResultadoOrden(folio, resultados)
+      return lista.find((o) => o.folio === folio)
+    }
+    throw err
+  }
+}
+
+/**
+ * Comprime una placa radiográfica / eco en el navegador (máx 1400px JPEG 0.78)
+ * para optimizar almacenamiento gratuito en nube y velocidad en red del hospital.
+ */
+export function comprimirImagenPlaca(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      const img = new Image()
+      img.onload = () => {
+        const maxDim = 1400
+        let { width, height } = img
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width)
+            width = maxDim
+          } else {
+            width = Math.round((width * maxDim) / height)
+            height = maxDim
+          }
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, width, height)
+        resolve(canvas.toDataURL('image/jpeg', 0.78))
+      }
+      img.onerror = reject
+      img.src = e.target.result
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+

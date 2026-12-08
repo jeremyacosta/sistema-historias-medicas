@@ -6,8 +6,9 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState, useMemo } from 'react'
-import { getOrdenesPorPaciente } from '../../api/paraclinicos'
+import { useState, useEffect } from 'react'
+import { listarMisOrdenesPacienteAsync } from '../../api/paraclinicos'
+import VisorPlacaModal from '../laboratorio/VisorPlacaModal'
 
 const SEMAFORO_PACIENTE = {
   normal: {
@@ -63,11 +64,16 @@ const IconInfo = () => (
 export default function SeccionExamenesPaciente({ cedula, historia }) {
   const [informeImprimir, setInformeImprimir] = useState(null)
   const [mostrarTecnicoImg, setMostrarTecnicoImg] = useState({})
+  const [ordenes, setOrdenes] = useState([])
+  const [placaActiva, setPlacaActiva] = useState(null)
 
-  const ordenes = useMemo(
-    () => getOrdenesPorPaciente(cedula, historia),
-    [cedula, historia]
-  )
+  useEffect(() => {
+    let activo = true
+    listarMisOrdenesPacienteAsync(cedula, historia)
+      .then((res) => { if (activo && Array.isArray(res)) setOrdenes(res) })
+      .catch(() => {})
+    return () => { activo = false }
+  }, [cedula, historia])
 
   const toggleTecnicoImg = (key) => {
     setMostrarTecnicoImg((prev) => ({ ...prev, [key]: !prev[key] }))
@@ -261,12 +267,22 @@ export default function SeccionExamenesPaciente({ cedula, historia }) {
                                         Validado por: {img.especialista} · {img.fecha}
                                       </p>
                                     </div>
-                                    <button
-                                      onClick={() => toggleTecnicoImg(key)}
-                                      className="text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-white border border-blue-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer self-start sm:self-auto"
-                                    >
-                                      {verTecnico ? 'Ocultar Informe Técnico' : 'Ver Informe Técnico para Médico'}
-                                    </button>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      {img.imagenUrl && (
+                                        <button
+                                          onClick={() => setPlacaActiva(img)}
+                                          className="text-[10px] font-bold text-white bg-slate-900 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                        >
+                                          Ver Placa Digital
+                                        </button>
+                                      )}
+                                      <button
+                                        onClick={() => toggleTecnicoImg(key)}
+                                        className="text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-white border border-blue-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer self-start sm:self-auto"
+                                      >
+                                        {verTecnico ? 'Ocultar Informe Técnico' : 'Ver Informe Técnico para Médico'}
+                                      </button>
+                                    </div>
                                   </div>
 
                                   {/* Capa comprensible para el paciente */}
@@ -417,6 +433,12 @@ export default function SeccionExamenesPaciente({ cedula, historia }) {
             </div>
           </div>
         </div>
+      )}
+      {placaActiva && (
+        <VisorPlacaModal
+          estudio={placaActiva}
+          onClose={() => setPlacaActiva(null)}
+        />
       )}
     </section>
   )

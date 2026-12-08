@@ -7,10 +7,11 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useAuth } from '../../contexts/AuthContext'
-import { getStoredPacientes, anexarDocumentoPaciente } from '../../api/pacientes'
+import { getStoredPacientes, listarPacientes, anexarDocumentoPaciente } from '../../api/pacientes'
+import { listarRecetasBackend, emitirRecetaBackend } from '../../api/clinico'
 import Formato001Modal from '../../components/formatos/Formato001Modal'
 
 // ── SVG Íconos Médicos ────────────────────────────────────────
@@ -53,6 +54,8 @@ const IconClose = () => (
 export default function RecetasPage() {
   const { usuario } = useAuth()
   const [pacientes, setPacientes] = useState([])
+  const [recetasBackend, setRecetasBackend] = useState(null)
+  const [cargando, setCargando] = useState(true)
   const [busqueda, setBusqueda] = useState('')
   
   // Estado para emisión / visualización de récipe
@@ -65,18 +68,67 @@ export default function RecetasPage() {
   const [modalSeleccionarPaciente, setModalSeleccionarPaciente] = useState(false)
   const [busquedaSelector, setBusquedaSelector] = useState('')
 
-  // Cargar lista de pacientes y extraer recetas
-  const cargarDatos = () => {
-    const list = getStoredPacientes()
-    setPacientes(list)
-  }
+  // Cargar lista de pacientes y récipes desde backend (o fallback demo)
+  const cargarDatos = useCallback(async () => {
+    setCargando(true)
+    try {
+      const [pacs, recs] = await Promise.all([
+        listarPacientes().catch(() => getStoredPacientes()),
+        listarRecetasBackend().catch(() => null),
+      ])
+      setPacientes(Array.isArray(pacs) ? pacs : [])
+      setRecetasBackend(Array.isArray(recs) ? recs : null)
+    } finally {
+      setCargando(false)
+    }
+  }, [])
 
   useEffect(() => {
     cargarDatos()
-  }, [])
+  }, [cargarDatos])
 
-  // Aplanar todos los documentos tipo F001 con referencia a su paciente
+  // Aplanar recetas desde PostgreSQL o desde documentos locales en modo demo
   const todasLasRecetas = useMemo(() => {
+    if (Array.isArray(recetasBackend)) {
+      return recetasBackend.map((r) => {
+        const pacRef = pacientes.find(
+          (p) => String(p.cedula || '').replace(/\D/g, '') === String(r.cedula_paciente || '').replace(/\D/g, '')
+        ) || {
+          id: r.cedula_paciente,
+          cedula: r.cedula_paciente,
+          nombre_completo: r.nombre_paciente || `Paciente C.I. ${r.cedula_paciente}`,
+          numero_historia: r.numero_historia || 'HPL-2026',
+          servicio_actual: 'Consulta Externa',
+        }
+        return {
+          id: `rec-${r.folio}`,
+          tipo: 'F001',
+          folio: r.folio,
+          inmutable: true,
+          medico: r.medico_nombre || 'Dr. Médico Tratante',
+          fecha: r.fecha_emision || 'Hoy',
+          resumen: r.prescripcion_rp || r.diagnostico_desc,
+          pacienteRef: pacRef,
+          pacienteNombre: r.nombre_paciente || pacRef.nombre_completo,
+          pacienteCedula: r.cedula_paciente,
+          pacienteHistoria: r.numero_historia || pacRef.numero_historia || 'HPL-2026',
+          servicio: pacRef.servicio_actual || 'Consulta Externa',
+          datos: {
+            prescripcion_rp: r.prescripcion_rp,
+            indicaciones: r.indicaciones,
+            diagnostico_cie10: r.diagnostico_cie10,
+            diagnostico: r.diagnostico_desc,
+            fecha: r.fecha_emision,
+            fecha_vencimiento: r.fecha_vencimiento,
+            medico: r.medico_nombre,
+            mpps: 'MPPS Oficial',
+            hash_integridad: r.hash_integridad,
+            estado: r.estado,
+          },
+        }
+      })
+    }
+
     const recetas = []
     pacientes.forEach((p) => {
       if (Array.isArray(p.documentos)) {
@@ -94,9 +146,8 @@ export default function RecetasPage() {
         })
       }
     })
-    // Ordenar de más reciente a más antiguo
     return recetas.sort((a, b) => (b.folio || 0) - (a.folio || 0))
-  }, [pacientes])
+  }, [recetasBackend, pacientes])
 
   // Filtrado de recetas
   const recetasFiltradas = useMemo(() => {
@@ -105,7 +156,7 @@ export default function RecetasPage() {
     return todasLasRecetas.filter((r) => {
       const matchNom = (r.pacienteNombre || '').toLowerCase().includes(q)
       const matchCed = (r.pacienteCedula || '').toLowerCase().includes(q)
-      const matchFolio = String(r.folio || '').includes(q)
+      const matchFolio = String(r.folio || '').toLowerCase().includes(q)
       const matchHist = (r.pacienteHistoria || '').toLowerCase().includes(q)
       const matchMed = (r.medico || '').toLowerCase().includes(q)
       const matchRp = (r.datos?.prescripcion_rp || r.resumen || '').toLowerCase().includes(q)
@@ -134,12 +185,22 @@ export default function RecetasPage() {
   const handleGuardarRecipe = async (nuevoDocPayload) => {
     if (!pacienteSeleccionado) return
     try {
-      await anexarDocumentoPaciente(pacienteSeleccionado.id, nuevoDocPayload)
+      const emitido = await emitirRecetaBackend({
+        cedula_paciente: String(pacienteSeleccionado.cedula).replace(/\D/g, ''),
+        diagnostico_cie10: nuevoDocPayload.datos?.diagnostico_cie10 || 'Z00.0',
+        diagnostico_desc: nuevoDocPayload.datos?.diagnostico || nuevoDocPayload.resumen || 'Consulta médica general',
+        prescripcion_rp: nuevoDocPayload.datos?.prescripcion_rp || '',
+        indicaciones: nuevoDocPayload.datos?.indicaciones || '',
+        dias_validez: Number(nuevoDocPayload.datos?.dias_validez) || 30,
+      })
+      if (!emitido) {
+        await anexarDocumentoPaciente(pacienteSeleccionado.id, nuevoDocPayload)
+      }
       setModalFormatoAbierto(false)
       cargarDatos()
     } catch (err) {
-      console.error('Error al anexar récipe:', err)
-      alert('Error al guardar el récipe médico: ' + err.message)
+      console.error('Error al emitir récipe:', err)
+      alert('Error al guardar el récipe médico: ' + (err.response?.data?.detail || err.message))
     }
   }
 

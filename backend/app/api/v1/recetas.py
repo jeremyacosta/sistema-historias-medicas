@@ -60,30 +60,28 @@ async def emitir_receta_medica(
     payload: RecetaCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "medico")),
+    current_user: Usuario = Depends(require_roles("medico")),
 ):
     """
     Emite un récipe médico oficial Formato 001 MPPS.
     Registra folio secuencial, cálculo de hash SHA-256 y auditoría forense.
     """
-    # 1. Validar que el paciente exista
+    ced_limpia = "".join(c for c in payload.cedula_paciente if c.isdigit()) or payload.cedula_paciente.strip()
     paciente = db.query(Paciente).filter(
-        Paciente.cedula == payload.cedula_paciente,
+        Paciente.cedula == ced_limpia,
         Paciente.activo == True
     ).first()
 
     if not paciente:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No se encontró expediente activo para la cédula {payload.cedula_paciente}."
+            detail=f"No se encontró expediente activo para la cédula {ced_limpia}."
         )
 
-    # 2. Generar folio institucional y fechas
     folio = _generar_folio(db)
     fecha_hoy = date.today()
     fecha_vence = fecha_hoy + timedelta(days=payload.dias_validez)
 
-    # 3. Hash SHA-256 de integridad
     hash_sha256 = _calcular_hash(
         folio=folio,
         cedula_paciente=paciente.cedula,
@@ -92,7 +90,6 @@ async def emitir_receta_medica(
         fecha=str(fecha_hoy)
     )
 
-    # 4. Crear entidad
     receta = RecetaMedica001(
         folio=folio,
         paciente_id=paciente.id,
@@ -115,22 +112,24 @@ async def emitir_receta_medica(
         activo=True
     )
     db.add(receta)
+    db.flush()
 
-    # 5. Auditoría inmutable obligatoria
     ip_cliente = _limpiar_ip(request.client.host if request.client else "127.0.0.1")
     auditoria = AuditoriaAcceso(
         usuario_id=current_user.id,
-        cedula_usuario=current_user.cedula,
-        nombre_usuario=current_user.nombre_completo,
-        rol=current_user.rol.nombre if current_user.rol else "medico",
+        usuario_cedula=current_user.cedula,
+        usuario_rol=current_user.rol.nombre if current_user.rol else "medico",
         accion="EMISION_RECETA_F001",
-        modulo="M5_RECIPES",
-        ip_origen=ip_cliente,
-        user_agent=request.headers.get("user-agent", "FastAPI"),
-        detalles=(
+        descripcion=(
             f"Folio: {folio} | Paciente: {paciente.cedula} ({paciente.nombre_completo}) "
             f"| Vence: {fecha_vence} | SHA-256: {hash_sha256[:16]}..."
-        )
+        ),
+        entidad="recetas_medicas",
+        entidad_id=str(receta.id),
+        paciente_cedula=paciente.cedula,
+        ip_origen=ip_cliente,
+        modulo="M5_RECIPES",
+        exitoso=True,
     )
     db.add(auditoria)
     db.commit()
@@ -138,7 +137,7 @@ async def emitir_receta_medica(
 
     return {
         "status": "success",
-        "data": RecetaResponse.from_orm(receta),
+        "data": RecetaResponse.model_validate(receta).model_dump(mode="json"),
         "message": f"Récipe médico oficial emitido con éxito bajo folio {folio}."
     }
 
@@ -149,21 +148,21 @@ async def listar_recetas_medicas(
     folio: Optional[str] = Query(None, description="Filtrar por folio"),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
+    current_user: Usuario = Depends(require_roles("medico", "paciente")),
 ):
     """
     Lista recetas médicas registradas.
-    Los médicos y administradores ven registros generales; pacientes solo sus propias recetas.
+    Solo médicos (general) y pacientes (únicamente las propias).
     """
     query = db.query(RecetaMedica001).filter(RecetaMedica001.activo == True)
 
     rol_usuario = current_user.rol.nombre if current_user.rol else "paciente"
 
-    # Si es paciente, limitar estrictamente a su cédula
     if rol_usuario == "paciente":
         query = query.filter(RecetaMedica001.cedula_paciente == current_user.cedula)
     elif cedula_paciente:
-        query = query.filter(RecetaMedica001.cedula_paciente == cedula_paciente)
+        ced = "".join(c for c in cedula_paciente if c.isdigit()) or cedula_paciente
+        query = query.filter(RecetaMedica001.cedula_paciente == ced)
 
     if folio:
         query = query.filter(RecetaMedica001.folio == folio)
@@ -172,7 +171,7 @@ async def listar_recetas_medicas(
 
     return {
         "status": "success",
-        "data": [RecetaResponse.from_orm(r) for r in recetas],
+        "data": [RecetaResponse.model_validate(r).model_dump(mode="json") for r in recetas],
         "message": f"Se obtuvieron {len(recetas)} récipes médicos oficiales."
     }
 
@@ -181,7 +180,7 @@ async def listar_recetas_medicas(
 async def obtener_receta_por_id(
     receta_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
+    current_user: Usuario = Depends(require_roles("medico", "paciente")),
 ):
     """Obtiene el detalle completo de un récipe médico oficial."""
     receta = db.query(RecetaMedica001).filter(
@@ -204,6 +203,6 @@ async def obtener_receta_por_id(
 
     return {
         "status": "success",
-        "data": RecetaResponse.from_orm(receta),
+        "data": RecetaResponse.model_validate(receta).model_dump(mode="json"),
         "message": "Récipe médico oficial recuperado correctamente."
     }

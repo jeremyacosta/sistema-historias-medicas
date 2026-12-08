@@ -6,8 +6,9 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { listarAuditoriaAdmin } from '../../api/admin'
 
 // ── Datos de auditoría demo (fuente: tabla auditoria_accesos) ──
 const REGISTROS_DEMO = [
@@ -151,6 +152,30 @@ function Campo({ label, valor, mono }) {
 export default function AuditoriaPage() {
   const { usuario } = useAuth()
 
+  // Registros desde PostgreSQL / demo fallback
+  const [registros, setRegistros] = useState(REGISTROS_DEMO)
+  const [cargando, setCargando]   = useState(true)
+  const [errorMsg, setErrorMsg]   = useState('')
+
+  const cargarAuditoria = useCallback(async () => {
+    setCargando(true)
+    setErrorMsg('')
+    try {
+      const data = await listarAuditoriaAdmin({ limite: 200 })
+      if (Array.isArray(data)) {
+        setRegistros(data)
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || 'No se pudo cargar la auditoria desde el servidor.')
+    } finally {
+      setCargando(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    cargarAuditoria()
+  }, [cargarAuditoria])
+
   // Filtros
   const [filtroCedula, setFiltroCedula]   = useState('')
   const [filtroFechaDesde, setFiltroFechaDesde] = useState('')
@@ -162,16 +187,16 @@ export default function AuditoriaPage() {
 
   // Filtrado reactivo
   const registrosFiltrados = useMemo(() => {
-    return REGISTROS_DEMO.filter(r => {
-      if (filtroCedula.trim() && !r.cedula.includes(filtroCedula.trim())) return false
+    return registros.filter(r => {
+      if (filtroCedula.trim() && !(r.cedula || '').includes(filtroCedula.trim())) return false
       if (filtroFechaDesde && r.fecha < filtroFechaDesde) return false
       if (filtroFechaHasta && r.fecha > filtroFechaHasta) return false
-      if (filtroIP.trim() && !r.ip.includes(filtroIP.trim())) return false
+      if (filtroIP.trim() && !(r.ip || '').includes(filtroIP.trim())) return false
       if (filtroAccion !== 'TODAS' && r.accion !== filtroAccion) return false
       if (filtroRol !== 'todos' && r.rol !== filtroRol) return false
       return true
     })
-  }, [filtroCedula, filtroFechaDesde, filtroFechaHasta, filtroIP, filtroAccion, filtroRol])
+  }, [registros, filtroCedula, filtroFechaDesde, filtroFechaHasta, filtroIP, filtroAccion, filtroRol])
 
   const hayFiltrosActivos = filtroCedula || filtroFechaDesde || filtroFechaHasta || filtroIP || filtroAccion !== 'TODAS' || filtroRol !== 'todos'
 
@@ -228,13 +253,26 @@ export default function AuditoriaPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-4 self-start sm:self-auto">
+            <button
+              onClick={cargarAuditoria}
+              disabled={cargando}
+              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {cargando ? 'Cargando...' : 'Refrescar'}
+            </button>
             <div className="flex flex-col items-end">
               <span className="text-[9px] text-red-200 uppercase tracking-widest font-bold">Registros totales</span>
-              <span className="text-3xl font-black tabular-nums">{REGISTROS_DEMO.length}</span>
+              <span className="text-3xl font-black tabular-nums">{registros.length}</span>
             </div>
           </div>
         </div>
+
+        {errorMsg && (
+          <div className="relative z-10 mt-3 px-3 py-2 rounded-xl bg-black/25 border border-white/20 text-xs font-medium text-red-100">
+            {errorMsg}
+          </div>
+        )}
 
         {/* KPIs */}
         <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-white/15">
@@ -351,7 +389,7 @@ export default function AuditoriaPage() {
         </div>
 
         <p className="text-[10px] text-slate-400 mt-3 font-medium">
-          Mostrando <strong className="text-slate-700">{registrosFiltrados.length}</strong> de {REGISTROS_DEMO.length} eventos registrados
+          Mostrando <strong className="text-slate-700">{registrosFiltrados.length}</strong> de {registros.length} eventos registrados
           {hayFiltrosActivos && <span className="text-red-600 font-bold ml-1">— filtros activos</span>}
         </p>
       </div>

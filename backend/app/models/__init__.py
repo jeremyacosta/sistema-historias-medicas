@@ -11,6 +11,11 @@ from app.models.paciente import Paciente, PoliticaPrivacidadPaciente     # noqa:
 from app.models.historia import HistoriaEmergencia051                    # noqa: F401
 from app.models.morbilidad import ActividadMorbilidad                    # noqa: F401
 from app.models.receta import RecetaMedica001                            # noqa: F401
+from app.models.piloto import (                                           # noqa: F401
+    CitaConsulta,
+    NotaEvolucion,
+    OrdenParaclinica,
+)
 from app.models.security import (                                         # noqa: F401
     SesionActiva,
     IntentoLogin,

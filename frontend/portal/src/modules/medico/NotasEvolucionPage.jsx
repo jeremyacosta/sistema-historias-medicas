@@ -6,8 +6,11 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { listarNotasEvolucion, crearNotaEvolucion } from '../../api/clinico'
+import { listarPacientes } from '../../api/pacientes'
+import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 import NotaEvolucionModal from '../../components/formatos/NotaEvolucionModal'
 
 // ── Datos demo de notas de evolución clínica ─────────────────
@@ -108,11 +111,7 @@ const PACIENTES_DISPONIBLES = [
 
 const SERVICIOS_LISTA = [
   'Todos los servicios',
-  'Emergencia Adultos',
-  'Medicina Interna',
-  'Ortopedia',
-  'Pediatría',
-  'Observación de Corta Estancia',
+  ...ESPECIALIDADES_INSTITUTO,
 ]
 
 // ── SVG Iconos ────────────────────────────────────────────────
@@ -146,6 +145,9 @@ const IconOjo = () => (
 export default function NotasEvolucionPage() {
   const { usuario } = useAuth()
   const [notas, setNotas]                     = useState(NOTAS_INICIALES)
+  const [pacientesDisp, setPacientesDisp]     = useState(PACIENTES_DISPONIBLES)
+  const [cargando, setCargando]               = useState(true)
+  const [guardando, setGuardando]             = useState(false)
   const [busqueda, setBusqueda]               = useState('')
   const [filtroServicio, setFiltroServicio]   = useState('Todos los servicios')
   
@@ -154,54 +156,107 @@ export default function NotasEvolucionPage() {
   const [pacienteSeleccionado, setPacienteSeleccionado] = useState(null)
   const [notaParaVer, setNotaParaVer]             = useState(null)
 
+  const cargarTodo = useCallback(async () => {
+    setCargando(true)
+    try {
+      const [notasRes, pacsRes] = await Promise.all([
+        listarNotasEvolucion().catch(() => null),
+        listarPacientes().catch(() => []),
+      ])
+      if (Array.isArray(notasRes)) {
+        setNotas(notasRes)
+      }
+      if (Array.isArray(pacsRes) && pacsRes.length > 0) {
+        setPacientesDisp(
+          pacsRes.map((p) => ({
+            ...p,
+            nombre_completo: p.nombre_completo || `${p.nombre || ''} ${p.apellido || ''}`.trim(),
+            servicio_actual: p.servicio_actual || 'Sala de Consulta Externa (Adulto)',
+            diagnostico_admision: p.diagnostico_admision || 'Control clínico en consulta',
+          }))
+        )
+      }
+    } finally {
+      setCargando(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    cargarTodo()
+  }, [cargarTodo])
+
   // Filtrado reactivo
   const notasFiltradas = useMemo(() => {
     const q = busqueda.toLowerCase().trim()
     return notas.filter(n => {
       const matchBusqueda =
         !q ||
-        n.paciente.nombre_completo.toLowerCase().includes(q) ||
-        n.paciente.cedula.replace(/\./g, '').includes(q.replace(/\./g, '')) ||
-        n.folio.toLowerCase().includes(q) ||
-        n.diagnostico_actualizado.toLowerCase().includes(q)
+        (n.paciente?.nombre_completo || '').toLowerCase().includes(q) ||
+        String(n.paciente?.cedula || '').replace(/\./g, '').includes(q.replace(/\./g, '')) ||
+        (n.folio || '').toLowerCase().includes(q) ||
+        (n.diagnostico_actualizado || '').toLowerCase().includes(q)
       const matchServicio = filtroServicio === 'Todos los servicios' || n.servicio === filtroServicio
       return matchBusqueda && matchServicio
     })
   }, [notas, busqueda, filtroServicio])
 
+  const hoyStr = new Date().toLocaleDateString('es-VE')
   const stats = useMemo(() => ({
     total:       notas.length,
-    hoy:         notas.filter(n => n.fecha === '30/10/2026').length,
-    emergencia:  notas.filter(n => n.servicio === 'Emergencia Adultos').length,
-    interna:     notas.filter(n => n.servicio === 'Medicina Interna').length,
-  }), [notas])
+    hoy:         notas.filter(n => n.fecha === hoyStr || n.fecha === '30/10/2026').length,
+    emergencia:  notas.filter(n => (n.servicio || '').toLowerCase().includes('emergencia')).length,
+    consulta:    notas.filter(n => (n.servicio || '').toLowerCase().includes('consulta') || (n.servicio || '').toLowerCase().includes('medicina')).length,
+  }), [notas, hoyStr])
 
-  const handleGuardarNuevaNota = (nuevaNotaData) => {
-    const folioNuevo = `EVOL-2026-${String(notas.length + 105).padStart(5, '0')}`
-    const nueva = {
-      id: Date.now(),
-      folio: folioNuevo,
-      fecha: nuevaNotaData.datos?.fecha || new Date().toLocaleDateString('es-VE'),
-      hora: nuevaNotaData.datos?.hora || new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }),
-      paciente: {
-        nombre_completo: pacienteSeleccionado.nombre_completo,
-        cedula: pacienteSeleccionado.cedula,
-        numero_historia: pacienteSeleccionado.numero_historia,
-        servicio_actual: nuevaNotaData.datos?.servicio || pacienteSeleccionado.servicio_actual,
-      },
-      servicio: nuevaNotaData.datos?.servicio || pacienteSeleccionado.servicio_actual,
-      motivo_nota: nuevaNotaData.datos?.motivo_nota || 'Evolución médica',
-      subjetivo: nuevaNotaData.datos?.subjetivo || '',
-      objetivo_signos: nuevaNotaData.datos?.objetivo_signos || '',
-      diagnostico_actualizado: nuevaNotaData.datos?.diagnostico_actualizado || '',
-      conducta_plan: nuevaNotaData.datos?.conducta_plan || '',
-      medico: usuario?.nombre_completo || 'Dr. Médico de Guardia',
-      mpps: `MPPS ${usuario?.cedula || '45.892'} · Médico Tratante`,
+  const handleGuardarNuevaNota = async (nuevaNotaData) => {
+    if (!pacienteSeleccionado || guardando) return
+    setGuardando(true)
+    const datosForm = nuevaNotaData.datos || {}
+    const payload = {
+      cedula_paciente: String(pacienteSeleccionado.cedula).replace(/\D/g, ''),
+      servicio: datosForm.servicio || pacienteSeleccionado.servicio_actual || 'Sala de Consulta Externa (Adulto)',
+      motivo_nota: datosForm.motivo_nota || 'Evolución médica',
+      subjetivo: datosForm.subjetivo || '',
+      objetivo_signos: datosForm.objetivo_signos || '',
+      diagnostico_actualizado: datosForm.diagnostico_actualizado || '',
+      conducta_plan: datosForm.conducta_plan || '',
     }
 
-    setNotas(prev => [nueva, ...prev])
-    setModalNuevaNota(false)
-    setPacienteSeleccionado(null)
+    try {
+      const creada = await crearNotaEvolucion(payload)
+      if (creada) {
+        setNotas(prev => [creada, ...prev])
+      } else {
+        const folioNuevo = `EVOL-2026-${String(notas.length + 105).padStart(5, '0')}`
+        const nueva = {
+          id: Date.now(),
+          folio: folioNuevo,
+          fecha: datosForm.fecha || hoyStr,
+          hora: datosForm.hora || new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }),
+          paciente: {
+            nombre_completo: pacienteSeleccionado.nombre_completo,
+            cedula: pacienteSeleccionado.cedula,
+            numero_historia: pacienteSeleccionado.numero_historia,
+            servicio_actual: payload.servicio,
+          },
+          servicio: payload.servicio,
+          motivo_nota: payload.motivo_nota,
+          subjetivo: payload.subjetivo,
+          objetivo_signos: payload.objetivo_signos,
+          diagnostico_actualizado: payload.diagnostico_actualizado,
+          conducta_plan: payload.conducta_plan,
+          medico: usuario?.nombre_completo || 'Dr. Médico de Guardia',
+          mpps: `MPPS ${usuario?.cedula || '45.892'} · Médico Tratante`,
+        }
+        setNotas(prev => [nueva, ...prev])
+      }
+      setModalNuevaNota(false)
+      setPacienteSeleccionado(null)
+    } catch (err) {
+      alert(err.response?.data?.detail || 'No se pudo guardar la nota de evolución en el servidor.')
+    } finally {
+      setGuardando(false)
+    }
   }
 
   const inicialesM = `${usuario?.nombre?.[0] || 'M'}${usuario?.apellido?.[0] || 'D'}`
@@ -257,7 +312,7 @@ export default function NotasEvolucionPage() {
             { label: 'Total Notas Foliadas',  valor: stats.total,      dot: '#e0f2fe' },
             { label: 'Evoluciones de Hoy',    valor: stats.hoy,        dot: '#34d399' },
             { label: 'Emergencia Adultos',    valor: stats.emergencia, dot: '#fbbf24' },
-            { label: 'Medicina Interna',      valor: stats.interna,    dot: '#a78bfa' },
+            { label: 'Consulta y Medicina',   valor: stats.consulta,   dot: '#a78bfa' },
           ].map(k => (
             <div key={k.label} className="space-y-0.5">
               <div className="flex items-center gap-1">
@@ -421,7 +476,7 @@ export default function NotasEvolucionPage() {
             </p>
 
             <div className="space-y-2 max-h-60 overflow-y-auto">
-              {PACIENTES_DISPONIBLES.map(p => (
+              {pacientesDisp.map(p => (
                 <button
                   key={p.cedula}
                   onClick={() => setPacienteSeleccionado(p)}
