@@ -112,10 +112,12 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- Disparadores para actualización automática
+DROP TRIGGER IF EXISTS trg_usuarios_actualizado ON usuarios;
 CREATE TRIGGER trg_usuarios_actualizado
     BEFORE UPDATE ON usuarios
     FOR EACH ROW EXECUTE FUNCTION actualizar_timestamp();
 
+DROP TRIGGER IF EXISTS trg_pacientes_actualizado ON pacientes;
 CREATE TRIGGER trg_pacientes_actualizado
     BEFORE UPDATE ON pacientes
     FOR EACH ROW EXECUTE FUNCTION actualizar_timestamp();
@@ -404,8 +406,8 @@ CREATE INDEX IF NOT EXISTS idx_auditoria_accion      ON auditoria_accesos (accio
 CREATE INDEX IF NOT EXISTS idx_auditoria_fecha       ON auditoria_accesos (registrado_en DESC);
 
 -- Regla de inmutabilidad: bloquear UPDATE y DELETE en auditoría
-CREATE RULE no_update_auditoria AS ON UPDATE TO auditoria_accesos DO INSTEAD NOTHING;
-CREATE RULE no_delete_auditoria AS ON DELETE TO auditoria_accesos DO INSTEAD NOTHING;
+CREATE OR REPLACE RULE no_update_auditoria AS ON UPDATE TO auditoria_accesos DO INSTEAD NOTHING;
+CREATE OR REPLACE RULE no_delete_auditoria AS ON DELETE TO auditoria_accesos DO INSTEAD NOTHING;
 
 -- ============================================================
 --  TABLA: bloqueos_cuenta
@@ -607,6 +609,7 @@ CREATE INDEX IF NOT EXISTS idx_he051_cedula     ON historias_emergencia_051 (ced
 CREATE INDEX IF NOT EXISTS idx_he051_fecha      ON historias_emergencia_051 (fecha_atencion DESC);
 CREATE INDEX IF NOT EXISTS idx_he051_medico     ON historias_emergencia_051 (medico_id);
 
+DROP TRIGGER IF EXISTS trg_he051_actualizado ON historias_emergencia_051;
 CREATE TRIGGER trg_he051_actualizado
     BEFORE UPDATE ON historias_emergencia_051
     FOR EACH ROW EXECUTE FUNCTION actualizar_timestamp();
@@ -667,6 +670,7 @@ CREATE INDEX IF NOT EXISTS idx_morbilidad_medico    ON actividades_morbilidad (m
 CREATE INDEX IF NOT EXISTS idx_morbilidad_historia  ON actividades_morbilidad (numero_historia);
 CREATE INDEX IF NOT EXISTS idx_morbilidad_servicio  ON actividades_morbilidad (servicio);
 
+DROP TRIGGER IF EXISTS trg_morbilidad_actualizado ON actividades_morbilidad;
 CREATE TRIGGER trg_morbilidad_actualizado
     BEFORE UPDATE ON actividades_morbilidad
     FOR EACH ROW EXECUTE FUNCTION actualizar_timestamp();
@@ -776,6 +780,7 @@ CREATE INDEX IF NOT EXISTS idx_citas_servicio   ON citas_consultas (servicio);
 CREATE INDEX IF NOT EXISTS idx_citas_cedula     ON citas_consultas (cedula_paciente);
 CREATE INDEX IF NOT EXISTS idx_citas_estado     ON citas_consultas (estado);
 
+DROP TRIGGER IF EXISTS trg_citas_actualizado ON citas_consultas;
 CREATE TRIGGER trg_citas_actualizado
     BEFORE UPDATE ON citas_consultas
     FOR EACH ROW EXECUTE FUNCTION actualizar_timestamp();
@@ -834,6 +839,7 @@ CREATE INDEX IF NOT EXISTS idx_ordenes_cedula ON ordenes_paraclinicas (cedula_pa
 CREATE INDEX IF NOT EXISTS idx_ordenes_estado ON ordenes_paraclinicas (estado);
 CREATE INDEX IF NOT EXISTS idx_ordenes_fecha  ON ordenes_paraclinicas (creado_en DESC);
 
+DROP TRIGGER IF EXISTS trg_ordenes_actualizado ON ordenes_paraclinicas;
 CREATE TRIGGER trg_ordenes_actualizado
     BEFORE UPDATE ON ordenes_paraclinicas
     FOR EACH ROW EXECUTE FUNCTION actualizar_timestamp();
