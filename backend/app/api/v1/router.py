@@ -17,6 +17,7 @@ from app.api.v1 import (
     citas,
     notas,
     laboratorio,
+    registro_online,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -32,3 +33,4 @@ api_router.include_router(teleconsulta.router)
 api_router.include_router(citas.router)
 api_router.include_router(notas.router)
 api_router.include_router(laboratorio.router)
+api_router.include_router(registro_online.router)

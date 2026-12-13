@@ -67,6 +67,8 @@ class UsuarioOut(BaseModel):
     especialidad: Optional[str] = None
     mpps_numero: Optional[str] = None
     colegio_medico: Optional[str] = None
+    areas_atencion: List[str] = []
+    area_trabajo: Optional[str] = None
     estado: str
     creado_en: Optional[datetime] = None
     ultimo_acceso: Optional[datetime] = None
@@ -85,6 +87,8 @@ class UsuarioCreate(BaseModel):
     especialidad: Optional[str] = None
     mpps_numero: Optional[str] = None
     colegio_medico: Optional[str] = None
+    areas_atencion: Optional[List[str]] = None
+    area_trabajo: Optional[str] = None
 
 
 class UsuarioUpdate(BaseModel):
@@ -97,6 +101,8 @@ class UsuarioUpdate(BaseModel):
     especialidad: Optional[str] = None
     mpps_numero: Optional[str] = None
     colegio_medico: Optional[str] = None
+    areas_atencion: Optional[List[str]] = None
+    area_trabajo: Optional[str] = None
 
 
 class EstadoUpdate(BaseModel):
@@ -127,6 +133,8 @@ def _serializar_usuario(u: Usuario) -> dict:
         "especialidad": u.especialidad,
         "mpps_numero": u.mpps_numero,
         "colegio_medico": u.colegio_medico,
+        "areas_atencion": u.areas_atencion if isinstance(u.areas_atencion, list) else [],
+        "area_trabajo": u.area_trabajo,
         "estado": estado,
         "creado_en": u.creado_en,
         "ultimo_acceso": u.ultimo_acceso,
@@ -187,6 +195,8 @@ def crear_usuario(
         especialidad=datos.especialidad.strip() if datos.especialidad else None,
         mpps_numero=datos.mpps_numero.strip() if datos.mpps_numero else None,
         colegio_medico=datos.colegio_medico.strip() if datos.colegio_medico else None,
+        areas_atencion=datos.areas_atencion if isinstance(datos.areas_atencion, list) else [],
+        area_trabajo=datos.area_trabajo.strip() if datos.area_trabajo else None,
         password_hash=hash_password("Test1234!"),
         activo=True,
         debe_cambiar_pass=True,
@@ -253,6 +263,10 @@ def actualizar_usuario(
         usuario.mpps_numero = datos.mpps_numero.strip() or None
     if datos.colegio_medico is not None:
         usuario.colegio_medico = datos.colegio_medico.strip() or None
+    if datos.areas_atencion is not None:
+        usuario.areas_atencion = datos.areas_atencion
+    if datos.area_trabajo is not None:
+        usuario.area_trabajo = datos.area_trabajo.strip() or None
 
     _registrar_auditoria_admin(
         db, current_user, request,

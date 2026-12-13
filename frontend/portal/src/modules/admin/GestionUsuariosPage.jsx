@@ -63,11 +63,22 @@ function ModalUsuarioForm({ usuarioEditar, onCerrar, onGuardar }) {
     especialidad: usuarioEditar?.especialidad || '',
     mpps_numero: usuarioEditar?.mpps_numero || '',
     colegio_medico: usuarioEditar?.colegio_medico || '',
+    areas_atencion: Array.isArray(usuarioEditar?.areas_atencion) ? usuarioEditar.areas_atencion : [],
+    area_trabajo: usuarioEditar?.area_trabajo || '',
   })
   const [guardando, setGuardando] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
 
   const set = (k, v) => setForm(prev => ({ ...prev, [k]: v }))
+  const toggleArea = (area) => {
+    setForm(prev => {
+      const lista = prev.areas_atencion || []
+      return {
+        ...prev,
+        areas_atencion: lista.includes(area) ? lista.filter(a => a !== area) : [...lista, area],
+      }
+    })
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -88,8 +99,8 @@ function ModalUsuarioForm({ usuarioEditar, onCerrar, onGuardar }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto">
         <div
           className="px-6 py-4 border-b border-slate-100 flex items-center justify-between"
           style={{ background: 'linear-gradient(135deg, #3b0764 0%, #7c3aed 100%)' }}
@@ -190,6 +201,43 @@ function ModalUsuarioForm({ usuarioEditar, onCerrar, onGuardar }) {
                     placeholder="Ej: CM-18.234"
                     className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white font-mono"
                   />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-slate-600 uppercase block mb-1">
+                  Área / Consultorio Principal donde Trabaja
+                </label>
+                <input
+                  value={form.area_trabajo}
+                  onChange={e => set('area_trabajo', e.target.value)}
+                  placeholder="Ej: Consultorio 2 · Medicina Interna / Box de Emergencia Adultos"
+                  className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-slate-600 uppercase block mb-1.5">
+                  Áreas / Servicios donde Atiende (seleccione una o varias)
+                </label>
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-xl bg-white border border-blue-200">
+                  {[...ESPECIALIDADES_INSTITUTO, 'Teleasistencia Digital 24H', 'Hospitalización'].map((area) => {
+                    const activa = (form.areas_atencion || []).includes(area)
+                    return (
+                      <button
+                        type="button"
+                        key={area}
+                        onClick={() => toggleArea(area)}
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                          activa
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-blue-50'
+                        }`}
+                      >
+                        {activa ? '✓ ' : '+ '}{area}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             </div>
@@ -404,13 +452,30 @@ export default function GestionUsuariosPage() {
                         {rc.label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-4 py-3">
                       {u.rol === 'medico' ? (
-                        <div className="space-y-0.5">
+                        <div className="space-y-1 max-w-xs">
                           <p className="font-bold text-blue-900 text-[11px]">{u.especialidad || 'Sin especialidad asignada'}</p>
                           <p className="text-[10px] font-mono text-slate-500">
                             {u.mpps_numero || 'MPPS N/D'}{u.colegio_medico ? ` · ${u.colegio_medico}` : ''}
                           </p>
+                          {u.area_trabajo && (
+                            <p className="text-[10px] font-semibold text-slate-700">
+                              Área: {u.area_trabajo}
+                            </p>
+                          )}
+                          {Array.isArray(u.areas_atencion) && u.areas_atencion.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {u.areas_atencion.slice(0, 3).map((a) => (
+                                <span key={a} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                                  {a}
+                                </span>
+                              ))}
+                              {u.areas_atencion.length > 3 && (
+                                <span className="text-[9px] font-bold text-slate-400">+{u.areas_atencion.length - 3}</span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <span className="text-[10px] text-slate-400">—</span>

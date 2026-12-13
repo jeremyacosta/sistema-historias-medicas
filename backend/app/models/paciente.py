@@ -47,6 +47,7 @@ class Paciente(Base):
     actualizado_en      = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
                                  onupdate=lambda: datetime.now(timezone.utc))
     activo              = Column(Boolean, default=True, nullable=False)
+    estado_verificacion = Column(String(30), default="verificado", nullable=False)
 
     # Relaciones
     usuario             = relationship("Usuario")

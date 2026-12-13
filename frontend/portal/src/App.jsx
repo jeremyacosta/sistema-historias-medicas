@@ -24,6 +24,7 @@ import TeleasistenciaMedicoPage from './modules/medico/TeleasistenciaMedicoPage'
 // ── Módulo Admisión ───────────────────────────────────────────
 import DashboardPage         from './modules/admision/DashboardPage'
 import AdmisionPacientesPage from './modules/admision/AdmisionPacientesPage'
+import ValidacionPacientesPage from './modules/admision/ValidacionPacientesPage'
 import RegistroMorbilidadPage from './modules/medico/RegistroMorbilidadPage'
 // ── Módulo Admin ──────────────────────────────────────────────
 import AdminDashboard        from './modules/admin/AdminDashboard'
@@ -188,6 +189,7 @@ export default function App() {
                 <Route index element={<RegistroMorbilidadPage />} />
               </Route>
               <Route path="/admision/actividad" element={<ActividadPacientesPage />} />
+              <Route path="/admision/verificaciones" element={<ValidacionPacientesPage />} />
             </Route>
           </Route>
 

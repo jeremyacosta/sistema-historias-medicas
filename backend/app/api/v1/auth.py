@@ -263,6 +263,8 @@ async def get_me(
         especialidad=current_user.especialidad,
         mpps_numero=current_user.mpps_numero,
         colegio_medico=current_user.colegio_medico,
+        areas_atencion=current_user.areas_atencion if isinstance(current_user.areas_atencion, list) else [],
+        area_trabajo=current_user.area_trabajo,
     )
     return APIResponse.success(
         data={

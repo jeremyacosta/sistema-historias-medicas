@@ -82,6 +82,25 @@ def solicitar_cita(
     if not paciente:
         raise HTTPException(status_code=404, detail="Paciente no encontrado para este usuario.")
 
+    # Protección anti-spam: paciente en verificación solo puede tener 1 teleconsulta activa
+    if getattr(paciente, "estado_verificacion", "verificado") == "pendiente_verificacion":
+        activas = (
+            db.query(CitaTeleconsulta)
+            .filter(
+                CitaTeleconsulta.paciente_id == paciente.id,
+                CitaTeleconsulta.estado.in_(("en_espera", "en_atencion")),
+            )
+            .count()
+        )
+        if activas >= 1:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Tu cuenta está pendiente de validación por Admisión. "
+                    "Solo puedes mantener 1 solicitud de teleconsulta activa hasta que verifiquemos tu cédula."
+                ),
+            )
+
     cita = CitaTeleconsulta(
         paciente_id=paciente.id,
         estado="en_espera",

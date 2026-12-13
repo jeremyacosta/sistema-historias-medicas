@@ -11,7 +11,7 @@ from sqlalchemy import (
     Boolean, Column, DateTime, ForeignKey,
     Integer, String, Text
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -85,6 +85,8 @@ class Usuario(Base):
     especialidad             = Column(String(120), nullable=True)
     mpps_numero              = Column(String(50), nullable=True)
     colegio_medico           = Column(String(50), nullable=True)
+    areas_atencion           = Column(JSONB, default=list, nullable=False)
+    area_trabajo             = Column(String(150), nullable=True)
 
     # Relaciones
     rol             = relationship("Rol", back_populates="usuarios")
