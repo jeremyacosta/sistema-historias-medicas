@@ -135,3 +135,12 @@ export const consultarResumenDoctor = async (params = {}) => {
     throw err
   }
 }
+
+/**
+ * Dashboard Epidemiológico de Morbilidad (Día, Semana, Mes, Año)
+ * Consolida diagnósticos y patologías desde historias, notas, récipes y morbilidad.
+ */
+export const obtenerDashboardMorbilidad = async (periodo = 'mes') => {
+  const res = await apiClient.get('/morbilidad/dashboard', { params: { periodo } })
+  return getData(res)
+}

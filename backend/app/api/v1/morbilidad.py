@@ -279,3 +279,223 @@ async def control_actividad_doctor(
         },
         "message": f"Resumen de actividad del doctor generado para el {fecha_eval.isoformat()}."
     }
+
+
+@router.get("/dashboard", response_model=dict)
+async def dashboard_epidemiologico_morbilidad(
+    periodo: str = Query(default="mes", description="dia | semana | mes | ano"),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_roles("admision", "medico", "admin")),
+):
+    """
+    DASHBOARD EPIDEMIOLÓGICO DE MORBILIDAD (M3)
+    Alimentado en tiempo real por:
+      - actividades_morbilidad (EPI-12)
+      - historias_emergencia_051 (F-051)
+      - notas_evolucion (SOAP M2)
+      - recetas_medicas (F-001 M5)
+    Permite visualizar padecimientos, enfermedades en cantidades, demografía
+    y evolución temporal por día, semana, mes y año.
+    """
+    from datetime import timedelta
+    from collections import Counter
+    from app.models.historia import HistoriaEmergencia051
+    from app.models.piloto import NotaEvolucion
+    from app.models.receta import RecetaMedica001
+
+    p = (periodo or "mes").lower().strip()
+    if p not in ("dia", "semana", "mes", "ano"):
+        p = "mes"
+
+    hoy = date.today()
+    ahora = datetime.now(timezone.utc)
+
+    if p == "dia":
+        desde_date = hoy
+        desde_dt = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+        rango_label = f"Hoy ({hoy.strftime('%d/%m/%Y')})"
+    elif p == "semana":
+        desde_date = hoy - timedelta(days=6)
+        desde_dt = ahora - timedelta(days=6)
+        rango_label = f"Últimos 7 días ({desde_date.strftime('%d/%m')} — {hoy.strftime('%d/%m/%Y')})"
+    elif p == "mes":
+        desde_date = hoy - timedelta(days=29)
+        desde_dt = ahora - timedelta(days=29)
+        rango_label = f"Últimos 30 días ({desde_date.strftime('%d/%m')} — {hoy.strftime('%d/%m/%Y')})"
+    else:
+        desde_date = date(hoy.year, 1, 1)
+        desde_dt = datetime(hoy.year, 1, 1, tzinfo=timezone.utc)
+        rango_label = f"Año {hoy.year} (Ene — Dic)"
+
+    # Consultar las 4 fuentes clínicas de historias
+    morb_rows = db.query(ActividadMorbilidad).filter(
+        ActividadMorbilidad.activo == True,
+        ActividadMorbilidad.fecha_actividad >= desde_date,
+    ).all()
+
+    emerg_rows = db.query(HistoriaEmergencia051).filter(
+        HistoriaEmergencia051.activo == True,
+        HistoriaEmergencia051.fecha_atencion >= desde_dt,
+    ).all()
+
+    notas_rows = db.query(NotaEvolucion).filter(
+        NotaEvolucion.activo == True,
+        NotaEvolucion.fecha_nota >= desde_date,
+    ).all()
+
+    rec_rows = db.query(RecetaMedica001).filter(
+        RecetaMedica001.activo == True,
+        RecetaMedica001.fecha_emision >= desde_date,
+    ).all()
+
+    # Mapa rápido de pacientes para demografía (sexo y edad)
+    pacientes_all = db.query(Paciente).filter(Paciente.activo == True).all()
+    pac_by_ced = {pc.cedula: pc for pc in pacientes_all}
+
+    # Unificar registros clínicos con (enfermedad, cie10, servicio, cedula, fecha_date, hora_int, fuente)
+    eventos = []
+
+    def _norm_dx(cie10: Optional[str], desc: Optional[str]) -> tuple[str, str]:
+        c = (cie10 or "").strip().upper()
+        d = (desc or "").strip()
+        if not d and not c:
+            return ("Z00.0", "Consulta / Evaluación Clínica General")
+        if not d:
+            d = f"Diagnóstico CIE-10 {c}"
+        if not c:
+            # Extraer posible código CIE-10 dentro del texto ej: (I10) o Z00.0
+            import re
+            m = re.search(r"\b([A-Z]\d{2}(?:\.\d{1,2})?)\b", d.upper())
+            c = m.group(1) if m else "CLIN"
+        return (c, d[:90])
+
+    for m in morb_rows:
+        c, d = _norm_dx(m.diagnostico_cie10, m.diagnostico_desc or m.motivo_atencion)
+        h = m.hora_actividad.hour if m.hora_actividad else 12
+        eventos.append((c, d, m.servicio or "Consulta Externa", m.cedula_paciente, m.fecha_actividad, h, "EPI-12"))
+
+    for e in emerg_rows:
+        c, d = _norm_dx(e.diagnostico_cie10, e.diagnostico_desc or e.motivo_consulta)
+        f_dt = e.fecha_atencion or ahora
+        eventos.append((c, d, "Emergencia Adultos", e.cedula_paciente, f_dt.date(), f_dt.hour, "F-051"))
+
+    for n in notas_rows:
+        c, d = _norm_dx(None, n.diagnostico_actualizado or n.motivo_nota)
+        h = n.hora_nota.hour if n.hora_nota else 12
+        eventos.append((c, d, n.servicio or "Consulta Externa", n.cedula_paciente, n.fecha_nota, h, "SOAP"))
+
+    for r in rec_rows:
+        c, d = _norm_dx(r.diagnostico_cie10, r.diagnostico_desc)
+        eventos.append((c, d, "Prescripción F-001", r.cedula_paciente, r.fecha_emision, 12, "F-001"))
+
+    # Contadores de enfermedades, servicios y demografía
+    dx_counter = Counter()
+    dx_cie_map = {}
+    srv_counter = Counter()
+    cedulas_unicas = set()
+    sexo_counter = Counter({"Masculino": 0, "Femenino": 0})
+    etario_counter = Counter({"0-14 años": 0, "15-29 años": 0, "30-59 años": 0, "60+ años": 0})
+
+    for c, d, srv, ced, f_d, h_i, fuente in eventos:
+        dx_counter[d] += 1
+        dx_cie_map.setdefault(d, c)
+        srv_counter[srv] += 1
+        if ced:
+            cedulas_unicas.add(ced)
+            pac = pac_by_ced.get(ced)
+            if pac:
+                if (pac.sexo or "").upper() == "F":
+                    sexo_counter["Femenino"] += 1
+                else:
+                    sexo_counter["Masculino"] += 1
+                if pac.fecha_nacimiento:
+                    edad = hoy.year - pac.fecha_nacimiento.year - ((hoy.month, hoy.day) < (pac.fecha_nacimiento.month, pac.fecha_nacimiento.day))
+                    if edad < 15:
+                        etario_counter["0-14 años"] += 1
+                    elif edad < 30:
+                        etario_counter["15-29 años"] += 1
+                    elif edad < 60:
+                        etario_counter["30-59 años"] += 1
+                    else:
+                        etario_counter["60+ años"] += 1
+
+    total_casos = len(eventos)
+    denom = total_casos or 1
+
+    top_enfermedades = [
+        {
+            "cie10": dx_cie_map.get(nombre, "CLIN"),
+            "enfermedad": nombre,
+            "cantidad": cnt,
+            "porcentaje": round((cnt / denom) * 100, 1),
+        }
+        for nombre, cnt in dx_counter.most_common(10)
+    ]
+
+    por_servicio = [
+        {
+            "servicio": srv,
+            "cantidad": cnt,
+            "porcentaje": round((cnt / denom) * 100, 1),
+        }
+        for srv, cnt in srv_counter.most_common(8)
+    ]
+
+    # Serie de evolución temporal según período elegido
+    evolucion_temporal = []
+    if p == "dia":
+        bloques = [
+            ("00-04h", 0, 4), ("04-08h", 4, 8), ("08-12h", 8, 12),
+            ("12-16h", 12, 16), ("16-20h", 16, 20), ("20-24h", 20, 24),
+        ]
+        for lbl, h1, h2 in bloques:
+            cnt = sum(1 for ev in eventos if h1 <= ev[5] < h2)
+            evolucion_temporal.append({"etiqueta": lbl, "casos": cnt})
+    elif p == "semana":
+        dias_lbl = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+        for i in range(6, -1, -1):
+            d_i = hoy - timedelta(days=i)
+            cnt = sum(1 for ev in eventos if ev[4] == d_i)
+            evolucion_temporal.append({"etiqueta": f"{dias_lbl[d_i.weekday()]} {d_i.day}", "casos": cnt})
+    elif p == "mes":
+        # 6 bloques de 5 días para cubrir 30 días limpiamente
+        for b in range(5, -1, -1):
+            fin_b = hoy - timedelta(days=b * 5)
+            ini_b = fin_b - timedelta(days=4)
+            cnt = sum(1 for ev in eventos if ev[4] and ini_b <= ev[4] <= fin_b)
+            evolucion_temporal.append({"etiqueta": f"{ini_b.day:02d}-{fin_b.day:02d}/{fin_b.month:02d}", "casos": cnt})
+    else:
+        meses_lbl = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+        for m_idx in range(1, 13):
+            cnt = sum(1 for ev in eventos if ev[4] and ev[4].year == hoy.year and ev[4].month == m_idx)
+            evolucion_temporal.append({"etiqueta": meses_lbl[m_idx - 1], "casos": cnt})
+
+    principal = top_enfermedades[0] if top_enfermedades else None
+
+    return {
+        "status": "success",
+        "data": {
+            "periodo": p,
+            "rango_label": rango_label,
+            "kpis": {
+                "total_casos": total_casos,
+                "pacientes_unicos": len(cedulas_unicas),
+                "enfermedades_distintas": len(dx_counter),
+                "padecimiento_principal": principal["enfermedad"] if principal else "Sin registros en período",
+                "cie10_principal": principal["cie10"] if principal else "—",
+                "porcentaje_principal": principal["porcentaje"] if principal else 0,
+                "fuentes": {
+                    "epi12": len(morb_rows),
+                    "emergencias_051": len(emerg_rows),
+                    "notas_soap": len(notas_rows),
+                    "recetas_001": len(rec_rows),
+                },
+            },
+            "top_enfermedades": top_enfermedades,
+            "por_servicio": por_servicio,
+            "evolucion_temporal": evolucion_temporal,
+            "por_sexo": [{"sexo": k, "cantidad": v} for k, v in sexo_counter.items()],
+            "por_grupo_etario": [{"grupo": k, "cantidad": v} for k, v in etario_counter.items()],
+        },
+        "message": f"Dashboard epidemiológico generado para período '{p}'.",
+    }
