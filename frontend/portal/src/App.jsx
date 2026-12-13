@@ -34,6 +34,8 @@ import ActividadPacientesPage from './modules/shared/ActividadPacientesPage'
 // ── Módulo Paciente ───────────────────────────────────────────
 import PacienteDashboard     from './modules/paciente/PacienteDashboard'
 import TeleconsultaPage      from './modules/paciente/TeleconsultaPage'
+// ── Vista Pública QR Vital de Emergencias ─────────────────────
+import FichaEmergenciaQRPage from './modules/public/FichaEmergenciaQRPage'
 
 // ── Página placeholder para módulos en desarrollo ────────────
 const Placeholder = ({ titulo }) => (
@@ -137,6 +139,7 @@ export default function App() {
         <Routes>
           {/* ── Ruta raíz → login ── */}
           <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/emergencia/qr" element={<FichaEmergenciaQRPage />} />
 
           {/* ── Login (público) ── */}
           <Route path="/login" element={<LoginPage />} />

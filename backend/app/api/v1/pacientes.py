@@ -219,6 +219,62 @@ async def buscar_pacientes(
     }
 
 
+@router.get("/emergencia-qr/{cedula}", response_model=dict)
+async def ficha_emergencia_qr_publica(
+    cedula: str,
+    db: Session = Depends(get_db),
+):
+    """
+    Endpoint público de solo lectura para escaneo del QR Vital de Emergencia (ISO/IEC 18004).
+    Retorna únicamente datos críticos de atención prehospitalaria y respeta la soberanía del dato.
+    """
+    import re
+    ced = re.sub(r"\D", "", str(cedula or ""))
+    if not ced:
+        raise HTTPException(status_code=400, detail="Cédula inválida.")
+
+    paciente = db.query(Paciente).filter(Paciente.cedula == ced, Paciente.activo == True).first()
+    if not paciente:
+        raise HTTPException(status_code=404, detail="No existe ficha vital registrada para este identificador.")
+
+    if paciente.politica_privacidad and not paciente.politica_privacidad.permite_compartir_qr:
+        raise HTTPException(
+            status_code=403,
+            detail="El titular ha desactivado temporalmente la lectura pública del QR Vital desde su Billetera.",
+        )
+
+    hoy = datetime.now(timezone.utc).date()
+    edad = None
+    if paciente.fecha_nacimiento:
+        edad = hoy.year - paciente.fecha_nacimiento.year - (
+            (hoy.month, hoy.day) < (paciente.fecha_nacimiento.month, paciente.fecha_nacimiento.day)
+        )
+
+    return {
+        "status": "success",
+        "data": {
+            "numero_historia": paciente.numero_historia,
+            "cedula": paciente.cedula,
+            "nombre_completo": f"{paciente.nombre} {paciente.apellido}",
+            "fecha_nacimiento": str(paciente.fecha_nacimiento) if paciente.fecha_nacimiento else None,
+            "edad": edad,
+            "sexo": paciente.sexo,
+            "tipo_sangre": paciente.tipo_sangre or "No registrado",
+            "alergias_conocidas": paciente.alergias_conocidas or "Ninguna conocida",
+            "telefono_principal": paciente.telefono_principal,
+            "nombre_contacto_emergencia": paciente.nombre_contacto_emergencia,
+            "telefono_emergencia": paciente.telefono_emergencia,
+            "direccion": paciente.direccion,
+            "municipio": paciente.municipio,
+            "estado_residencia": paciente.estado_residencia,
+            "verificado": getattr(paciente, "estado_verificacion", "verificado") == "verificado",
+            "institucion": "Instituto Municipal de Salud Ana Francisca Pérez de León",
+            "distrito": "MPPS · Distrito Sanitario N° 7",
+        },
+        "message": "Ficha vital de emergencia verificada.",
+    }
+
+
 @router.get("/me", response_model=dict)
 async def obtener_perfil_propio(
     db: Session = Depends(get_db),
