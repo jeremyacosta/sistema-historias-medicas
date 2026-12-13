@@ -13,6 +13,7 @@ import {
   consultarMorbilidadPorPaciente,
   registrarActividadMorbilidad,
 } from '../../api/morbilidad'
+import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 
 // ── SVG Íconos Médicos Vectoriales (Cero Emojis) ─────────────
 const IconActivity = () => (
@@ -59,13 +60,7 @@ const IconDownload = () => (
 
 const SERVICIOS = [
   'TODOS',
-  'Emergencia Adultos',
-  'Emergencia Pediátrica',
-  'Medicina General',
-  'Traumatología',
-  'Cirugía General',
-  'Ginecología y Obstetricia',
-  'Consulta Externa',
+  ...ESPECIALIDADES_INSTITUTO,
 ]
 
 export default function RegistroMorbilidadPage() {

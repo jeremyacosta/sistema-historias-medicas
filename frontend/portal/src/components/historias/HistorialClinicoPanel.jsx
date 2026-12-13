@@ -8,6 +8,8 @@
 
 import { useState, useEffect } from 'react'
 import { obtenerHistorialPacienteBackend } from '../../api/pacientes'
+import { listarOrdenesPacienteAsync } from '../../api/paraclinicos'
+import VisorPlacaModal from '../laboratorio/VisorPlacaModal'
 
 // ── SVG Íconos médicos vectoriales ───────────────────────────
 const IconAlert = () => (
@@ -34,6 +36,12 @@ const IconHeartbeat = () => (
   </svg>
 )
 
+const IconLab = () => (
+  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M9 3h6m-6 0a1 1 0 00-1 1v5.586L4.293 14.293A1 1 0 004 15v3a2 2 0 002 2h12a2 2 0 002-2v-3a1 1 0 00-.293-.707L15 9.586V4a1 1 0 00-1-1m-6 0h6" />
+  </svg>
+)
+
 const IconClose = () => (
   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -43,6 +51,8 @@ const IconClose = () => (
 export default function HistorialClinicoPanel({ paciente, onClose }) {
   const [tabActiva, setTabActiva] = useState('emergencias')
   const [historiasBackend, setHistoriasBackend] = useState([])
+  const [ordenesParaclinicas, setOrdenesParaclinicas] = useState([])
+  const [placaActiva, setPlacaActiva] = useState(null)
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -65,9 +75,15 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
       } catch (err) {
         console.warn('[HistorialClinicoPanel] Fallback a datos mock:', err.message)
       }
+      try {
+        const ords = await listarOrdenesPacienteAsync(paciente.cedula, paciente.historia)
+        if (Array.isArray(ords)) setOrdenesParaclinicas(ords)
+      } catch (err) {
+        console.warn('[HistorialClinicoPanel] Error cargando paraclínicos:', err.message)
+      }
     }
     cargarHistorial()
-  }, [paciente?.cedula])
+  }, [paciente?.cedula, paciente?.historia])
 
   if (!paciente) return null
 
@@ -192,10 +208,10 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
       )}
 
       {/* ── BARRA DE PESTAÑAS DEL HISTORIAL ───────────────────── */}
-      <div className="border-b border-slate-200 px-6 bg-slate-50/70 flex gap-2 pt-2 flex-shrink-0">
+      <div className="border-b border-slate-200 px-6 bg-slate-50/70 flex gap-2 pt-2 flex-shrink-0 overflow-x-auto">
         <button
           onClick={() => setTabActiva('emergencias')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             tabActiva === 'emergencias'
               ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl shadow-xs'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -207,7 +223,7 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
 
         <button
           onClick={() => setTabActiva('recipes')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             tabActiva === 'recipes'
               ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl shadow-xs'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -219,7 +235,7 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
 
         <button
           onClick={() => setTabActiva('signos')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer whitespace-nowrap ${
             tabActiva === 'signos'
               ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl shadow-xs'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -227,6 +243,18 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
         >
           <IconHeartbeat />
           <span>Curva de Signos Vitales</span>
+        </button>
+
+        <button
+          onClick={() => setTabActiva('paraclinicos')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+            tabActiva === 'paraclinicos'
+              ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl shadow-xs'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <IconLab />
+          <span>Estudios y Laboratorio ({ordenesParaclinicas.length})</span>
         </button>
       </div>
 
@@ -360,7 +388,135 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
           </div>
         )}
 
+        {/* Pestaña 4: Estudios Paraclínicos (Laboratorio + Rayos X / EKG) */}
+        {tabActiva === 'paraclinicos' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Estudios Paraclínicos Foliados (Bioanálisis, Rayos X y EKG)
+              </span>
+              <span className="text-xs text-slate-500">
+                Sincronizado con Billetera Digital del Paciente
+              </span>
+            </div>
+
+            {ordenesParaclinicas.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center bg-slate-50/50">
+                <p className="text-xs font-bold text-slate-600">No hay órdenes ni resultados paraclínicos registrados para este paciente.</p>
+                <p className="text-[11px] text-slate-400 mt-1">Las solicitudes emitidas en Órdenes Paraclínicas (M8) aparecerán aquí automáticamente.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {ordenesParaclinicas.map((ord) => (
+                  <div key={ord.folio} className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+                    {/* Cabecera de la Orden */}
+                    <div className="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-black text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-200">
+                          {ord.folio}
+                        </span>
+                        <span className="text-xs font-bold text-slate-800">{ord.servicio}</span>
+                        <span className="text-[11px] text-slate-400">· {ord.medico}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] text-slate-500">{ord.fecha} {ord.hora}</span>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${
+                          ord.estado === 'validado'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}>
+                          {ord.estado === 'validado' ? 'Validado' : 'En Proceso'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-4 space-y-3 text-xs">
+                      <p className="text-slate-600">
+                        <strong className="text-slate-900">Motivo clínico:</strong> {ord.motivo}
+                      </p>
+
+                      {ord.resultados?.laboratorio?.length > 0 && (
+                        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                          <table className="w-full text-left border-collapse">
+                            <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase">
+                              <tr>
+                                <th className="py-2 px-3">Parámetro Analítico</th>
+                                <th className="py-2 px-3">Resultado</th>
+                                <th className="py-2 px-3">Valor de Referencia</th>
+                                <th className="py-2 px-3">Interpretación</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {ord.resultados.laboratorio.map((lab, idx) => (
+                                <tr key={idx}>
+                                  <td className="py-2 px-3 font-bold text-slate-800">{lab.parametro}</td>
+                                  <td className="py-2 px-3 font-mono font-black text-slate-900">{lab.valor}</td>
+                                  <td className="py-2 px-3 font-mono text-slate-500">{lab.referencia}</td>
+                                  <td className="py-2 px-3">
+                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded border ${
+                                      lab.estado === 'critico'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                        : lab.estado === 'atencion'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    }`}>
+                                      {lab.estado === 'critico' ? 'Crítico' : lab.estado === 'atencion' ? 'Fuera de rango' : 'Normal'}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {ord.resultados?.imagenologia?.length > 0 && (
+                        <div className="space-y-2">
+                          {ord.resultados.imagenologia.map((img, idx) => (
+                            <div key={idx} className="p-3 rounded-xl bg-blue-50/40 border border-blue-200 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="font-black text-blue-900">{img.titulo}</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-[10px] text-slate-500">{img.fecha}</span>
+                                  {img.imagenUrl && (
+                                    <button
+                                      onClick={() => setPlacaActiva(img)}
+                                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                                    >
+                                      Ver Placa Digital
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <p className="text-slate-700"><strong>Hallazgo técnico:</strong> {img.hallazgoTecnico}</p>
+                              <p className="text-blue-900 font-semibold"><strong>Conclusión:</strong> {img.conclusion}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {!ord.resultados && (
+                        <p className="text-[11px] text-amber-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
+                          Estudios solicitados: {ord.examenes.join(' · ')} (Pendiente por carga de resultados).
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
       </div>
+
+      {placaActiva && (
+        <VisorPlacaModal
+          estudio={placaActiva}
+          pacienteNombre={paciente.nombre}
+          onClose={() => setPlacaActiva(null)}
+        />
+      )}
     </div>
   )
 }

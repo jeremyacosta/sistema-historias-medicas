@@ -7,17 +7,11 @@
 // ============================================================
 
 import { useState, useEffect } from 'react'
+import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 
 const SERVICIOS_HOSPITAL = [
   'Admisión Central / Emergencia',
-  'Emergencia Adultos',
-  'Emergencia Pediátrica',
-  'Traumatología / Rayos X',
-  'Cirugía General',
-  'Medicina Interna (Medicina I)',
-  'Ginecología y Obstetricia',
-  'Fisioterapia y Rehabilitación',
-  'Consulta Externa',
+  ...ESPECIALIDADES_INSTITUTO,
 ]
 
 export default function Formato052Modal({

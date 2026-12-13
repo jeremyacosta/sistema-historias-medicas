@@ -55,7 +55,7 @@ const NAV_MEDICO = [
     ],
   },
   {
-    titulo: 'Prescripciones',
+    titulo: 'Prescripciones y Apoyo',
     items: [
       {
         label: 'Récipes Médicos Oficiales',
@@ -65,6 +65,17 @@ const NAV_MEDICO = [
         icon: (
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        ),
+      },
+      {
+        label: 'Órdenes Lab / Rayos X',
+        to: '/medico/ordenes',
+        badge: 'M8',
+        badgeClass: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30',
+        icon: (
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 3h6m-6 0a1 1 0 00-1 1v5.586L4.293 14.293A1 1 0 004 15v3a2 2 0 002 2h12a2 2 0 002-2v-3a1 1 0 00-.293-.707L15 9.586V4a1 1 0 00-1-1m-6 0h6" />
           </svg>
         ),
       },

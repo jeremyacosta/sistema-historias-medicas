@@ -38,7 +38,7 @@ async def registrar_actividad_morbilidad(
     payload: ActividadMorbilidadCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "medico")),
+    current_user: Usuario = Depends(require_roles("medico", "admision")),
 ):
     """
     Registra una actividad médica en el censo de morbilidad hospitalaria.
@@ -114,7 +114,7 @@ async def consultar_morbilidad_por_dia(
     servicio: Optional[str] = Query(default=None, description="Filtrar por servicio hospitalario"),
     medico_id: Optional[str] = Query(default=None, description="Filtrar por ID del médico tratante"),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "medico", "admision")),
+    current_user: Usuario = Depends(require_roles("medico", "admision")),
 ):
     """
     CHEQUEO POR DÍA: Retorna todas las atenciones médicas y estadísticas
@@ -178,7 +178,7 @@ async def consultar_morbilidad_por_paciente(
     cedula: str,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "medico", "admision")),
+    current_user: Usuario = Depends(require_roles("medico", "admision")),
 ):
     """
     CHEQUEO POR CÉDULA: Retorna el historial cronológico completo de atenciones
@@ -244,7 +244,7 @@ async def control_actividad_doctor(
     fecha: Optional[date] = Query(default=None, description="Fecha a evaluar (por defecto: hoy)"),
     medico_id: Optional[str] = Query(default=None, description="ID del médico (por defecto: el usuario autenticado)"),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "medico")),
+    current_user: Usuario = Depends(require_roles("medico", "admision")),
 ):
     """
     CONTROL DE ACTIVIDAD DEL DOCTOR: Métricas de atenciones, tiempo y destinos

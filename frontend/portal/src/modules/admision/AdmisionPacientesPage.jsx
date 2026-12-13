@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 //  src/modules/admision/AdmisionPacientesPage.jsx
 //  MÓDULO M1 — Admisión Central y Apertura de Expediente F-052
 //  DISEÑO: "Cosmos Medical" — Clinical Command Center
@@ -14,16 +14,12 @@ import {
   listarPacientes,
   registrarPacienteF052,
   anexarDocumentoPaciente,
-  obtenerExpedientePaciente,
 } from '../../api/pacientes'
+import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 
 import Formato052Modal from '../../components/formatos/Formato052Modal'
-import Formato051Modal from '../../components/formatos/Formato051Modal'
-import Formato001Modal from '../../components/formatos/Formato001Modal'
-import NotaEvolucionModal from '../../components/formatos/NotaEvolucionModal'
 import PerfilPacienteModal from '../../components/formatos/PerfilPacienteModal'
-import SelectorNuevoDocumentoModal from '../../components/formatos/SelectorNuevoDocumentoModal'
-import HistorialClinicoPanel from '../../components/historias/HistorialClinicoPanel'
+import ModalAsignarCita from '../../components/admision/ModalAsignarCita'
 
 // ── ÍCONOS SVG VECTORIALES CLÍNICOS (CERO EMOJIS) ─────────────
 const IconSearch = () => (
@@ -65,16 +61,7 @@ const CONFIG_TRIAJE = {
   'V':   { label: 'No Urgente', color: 'bg-blue-600', text: 'text-blue-700', border: 'border-blue-300', bg: 'bg-blue-50' },
 }
 
-const SERVICIOS_HOSPITAL = [
-  'Emergencia Adultos',
-  'Emergencia Pediátrica',
-  'Traumatología / Rayos X',
-  'Cirugía General',
-  'Medicina Interna (Medicina I)',
-  'Ginecología y Obstetricia',
-  'Fisioterapia y Rehabilitación',
-  'Consulta Externa',
-]
+const SERVICIOS_HOSPITAL = ESPECIALIDADES_INSTITUTO
 
 export default function AdmisionPacientesPage() {
   const { usuario } = useAuth()
@@ -95,31 +82,16 @@ export default function AdmisionPacientesPage() {
   const [cedulaNuevoIngreso, setCedulaNuevoIngreso] = useState('')
 
   // 1. Modal Formato 052 (Admisión Inicial)
-  const [historialPacienteActivo, setHistorialPacienteActivo] = useState(null)
   const [modal052Abierto, setModal052Abierto] = useState(false)
   const [doc052Activo, setDoc052Activo] = useState(null)
   const [modo052, setModo052] = useState('ver') // 'ver' | 'nuevo'
 
-  // 2. Modal Perfil del Paciente (Expediente y Carpeta de Documentos Foliados)
+  // 2. Modal Perfil Administrativo del Paciente (solo datos demográficos y F-052)
   const [perfilAbierto, setPerfilAbierto] = useState(false)
 
-  // 3. Modal Selector de Tipo de Documento a Anexar
-  const [selectorDocAbierto, setSelectorDocAbierto] = useState(false)
-
-  // 4. Modal Formato 051 (Emergencia)
-  const [modal051Abierto, setModal051Abierto] = useState(false)
-  const [doc051Activo, setDoc051Activo] = useState(null)
-  const [modo051, setModo051] = useState('nuevo')
-
-  // 5. Modal Formato 001 (Récipe)
-  const [modal001Abierto, setModal001Abierto] = useState(false)
-  const [doc001Activo, setDoc001Activo] = useState(null)
-  const [modo001, setModo001] = useState('nuevo')
-
-  // 6. Modal Nota de Evolución
-  const [modalEvolucionAbierto, setModalEvolucionAbierto] = useState(false)
-  const [docEvolucionActivo, setDocEvolucionActivo] = useState(null)
-  const [modoEvolucion, setModoEvolucion] = useState('nuevo')
+  // 3. Modal Control de Citas (Consulta Externa / Servicio + Hora + Consultorio)
+  const [modalCitaAbierto, setModalCitaAbierto] = useState(false)
+  const [toastCita, setToastCita] = useState('')
 
   // Cargar lista inicial de pacientes
   const cargarLista = async () => {
@@ -189,56 +161,20 @@ export default function AdmisionPacientesPage() {
     setModal052Abierto(true)
   }
 
-  // Abrir selector para sumar un nuevo documento oficial al perfil
-  const abrirSelectorNuevoDocumento = (paciente) => {
+  // Abrir modal Control de Citas (Consulta Externa)
+  const abrirAsignarCita = (paciente) => {
     setPacienteSeleccionado(paciente)
-    setSelectorDocAbierto(true)
+    setModalCitaAbierto(true)
   }
 
-  // Manejar selección de tipo de documento
-  const handleSeleccionarTipoDocumento = (tipo) => {
-    setSelectorDocAbierto(false)
-    if (tipo === 'F052') {
-      setDoc052Activo(null)
-      setModo052('nuevo')
-      setModal052Abierto(true)
-    } else if (tipo === 'F051') {
-      setDoc051Activo(null)
-      setModo051('nuevo')
-      setModal051Abierto(true)
-    } else if (tipo === 'F001') {
-      setDoc001Activo(null)
-      setModo001('nuevo')
-      setModal001Abierto(true)
-    } else if (tipo === 'EVOLUCION') {
-      setDocEvolucionActivo(null)
-      setModoEvolucion('nuevo')
-      setModalEvolucionAbierto(true)
-    }
-  }
-
-  // Ver cualquier documento original foliado desde el perfil
+  // Ver únicamente Formato 052 desde el perfil administrativo
   const handleVerDocumentoGenerico = (doc, paciente) => {
+    if (doc.tipo !== 'F052') return
     setPerfilAbierto(false)
     setPacienteSeleccionado(paciente)
-
-    if (doc.tipo === 'F052') {
-      setDoc052Activo(doc)
-      setModo052('ver')
-      setModal052Abierto(true)
-    } else if (doc.tipo === 'F051') {
-      setDoc051Activo(doc)
-      setModo051('ver')
-      setModal051Abierto(true)
-    } else if (doc.tipo === 'F001') {
-      setDoc001Activo(doc)
-      setModo001('ver')
-      setModal001Abierto(true)
-    } else if (doc.tipo === 'EVOLUCION') {
-      setDocEvolucionActivo(doc)
-      setModoEvolucion('ver')
-      setModalEvolucionAbierto(true)
-    }
+    setDoc052Activo(doc)
+    setModo052('ver')
+    setModal052Abierto(true)
   }
 
   // Guardar Nuevo Expediente Inicial F-052
@@ -252,13 +188,12 @@ export default function AdmisionPacientesPage() {
     const pacienteExistente = pacienteSeleccionado || pacientes.find((p) => String(p.cedula).replace(/\D/g, '') === cedLimpia)
 
     if (pacienteExistente) {
-      // Anexar como folio oficial F-052
       const nuevoDocPayload = {
         tipo: 'F052',
         codigo_formato: 'FORM. 052 P-1',
         nombre_formato: 'Historia Clínica P-1 (Admisión Inicial)',
         servicio: datosNuevos.servicio || pacienteExistente.servicio_actual,
-        resumen: datosNuevos.motivo_admision || datosNuevos.motivos_admision || 'Apertura de expediente formal / F-052',
+        resumen: datosNuevos.motivo_admision || datosNuevos.motivos_admision || 'Actualización de ficha administrativa F-052',
         datos: datosNuevos,
       }
       const res = await anexarDocumentoPaciente(pacienteExistente.id, nuevoDocPayload)
@@ -279,20 +214,6 @@ export default function AdmisionPacientesPage() {
     setModal052Abierto(false)
     await cargarLista()
     abrirPerfil(creado)
-  }
-
-  // Anexar un Nuevo Documento al Expediente (Append-Only)
-  const handleGuardarAnexo = async (nuevoDocPayload) => {
-    if (!pacienteSeleccionado) return
-
-    const res = await anexarDocumentoPaciente(pacienteSeleccionado.id, nuevoDocPayload)
-    setModal051Abierto(false)
-    setModal001Abierto(false)
-    setModalEvolucionAbierto(false)
-
-    await cargarLista()
-    setPacienteSeleccionado(res.paciente)
-    setPerfilAbierto(true)
   }
 
   return (
@@ -609,45 +530,35 @@ export default function AdmisionPacientesPage() {
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5 justify-end">
-                          
-                          {/* Botón 0: Consultar Historia Clínica Unificada */}
+
+                          {/* Botón 1: Asignar Cita / Consultorio (Consulta Externa) */}
                           <button
-                            onClick={() => setHistorialPacienteActivo(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 font-bold text-xs transition-colors cursor-pointer shadow-xs"
-                            title="Consultar Historial Clínico Unificado y atenciones previas del paciente"
+                            onClick={() => abrirAsignarCita(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs"
+                            title="Asignar cita con servicio, fecha, hora y consultorio"
                           >
-                            <IconClipboardDocument />
-                            <span>Historia</span>
+                            <IconPlusCircle />
+                            <span>Asignar Cita</span>
                           </button>
 
-                          {/* Botón 1: Ver Expediente & Folios (Abre PerfilPacienteModal) */}
+                          {/* Botón 2: Ver Ficha Administrativa & Folios (sin contenido clínico médico) */}
                           <button
                             onClick={() => abrirPerfil(p)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#091528] text-white hover:bg-blue-950 font-bold text-xs transition-colors cursor-pointer shadow-sm"
-                            title="Ver expediente completo, carpeta de folios y documentos del paciente"
+                            title="Ver datos demográficos y registro de folios administrativos"
                           >
                             <IconFolder />
-                            <span>Expediente</span>
+                            <span>Ficha</span>
                           </button>
 
-                          {/* Botón 2: Ver Formato 052 Oficial (Inmutable) */}
+                          {/* Botón 3: Ver Formato 052 Oficial */}
                           <button
                             onClick={() => abrirF052(p)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-bold text-xs transition-colors cursor-pointer"
-                            title="Ver Planilla Oficial Formato 052 (Folio #1 - Inmutable)"
+                            title="Ver Planilla Oficial Formato 052 (Admisión)"
                           >
                             <IconClipboardDocument />
                             <span>F-052</span>
-                          </button>
-
-                          {/* Botón 3: + Anexar Nuevo Documento */}
-                          <button
-                            onClick={() => abrirSelectorNuevoDocumento(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-bold text-xs transition-colors cursor-pointer"
-                            title="Anexar nuevo documento oficial (F-051, Récipe o Evolución) al paciente"
-                          >
-                            <IconPlusCircle />
-                            <span>Anexar</span>
                           </button>
 
                         </div>
@@ -661,11 +572,17 @@ export default function AdmisionPacientesPage() {
         </div>
       </section>
 
+      {/* Toast confirmación de cita */}
+      {toastCita && (
+        <div className="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl bg-emerald-900 text-white text-xs font-bold shadow-xl border border-emerald-700">
+          {toastCita}
+        </div>
+      )}
+
       {/* ══════════════════════════════════════════════════════════
-          5. MODALES DEL SISTEMA DOCUMENTAL CLINICO
+          5. MODALES ADMINISTRATIVOS (SIN ACCESO A HISTORIA CLÍNICA)
       ══════════════════════════════════════════════════════════ */}
 
-      {/* Modal 1: Formato 052 (Admisión P-1) — Inmutable al consultar, editable en nuevo ingreso */}
       <Formato052Modal
         abierto={modal052Abierto}
         cerrar={() => setModal052Abierto(false)}
@@ -673,10 +590,8 @@ export default function AdmisionPacientesPage() {
         documento={doc052Activo}
         modo={modo052}
         alGuardar={handleGuardarNuevoF052}
-        onAbrirAnexar={abrirSelectorNuevoDocumento}
       />
 
-      {/* Modal 2: Perfil y Carpeta de Folios del Paciente (Append-Only) */}
       <PerfilPacienteModal
         abierto={perfilAbierto}
         cerrar={() => {
@@ -685,61 +600,17 @@ export default function AdmisionPacientesPage() {
         }}
         paciente={pacienteSeleccionado}
         onVerDocumento={handleVerDocumentoGenerico}
-        onAnexarDocumento={abrirSelectorNuevoDocumento}
-        onConsultarHistoria={(pac) => {
-          setPerfilAbierto(false)
-          setHistorialPacienteActivo(pac)
+        soloAdmision={true}
+      />
+
+      <ModalAsignarCita
+        abierto={modalCitaAbierto}
+        cerrar={() => setModalCitaAbierto(false)}
+        paciente={pacienteSeleccionado}
+        alGuardarExitoso={(cita) => {
+          setToastCita(`Cita ${cita.codigo_cita} asignada en ${cita.consultorio} (${cita.hora_cita})`)
+          setTimeout(() => setToastCita(''), 4500)
         }}
-      />
-
-      {/* Modal Panel: Historial Clínico Unificado */}
-      {historialPacienteActivo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl shadow-2xl animate-in fade-in zoom-in-95">
-            <HistorialClinicoPanel
-              paciente={historialPacienteActivo}
-              onClose={() => setHistorialPacienteActivo(null)}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Modal 3: Selector de Tipo de Documento a Anexar */}
-      <SelectorNuevoDocumentoModal
-        abierto={selectorDocAbierto}
-        cerrar={() => setSelectorDocAbierto(false)}
-        paciente={pacienteSeleccionado}
-        onSeleccionarTipo={handleSeleccionarTipoDocumento}
-      />
-
-      {/* Modal 4: Formato 051 (Historia de Emergencia / Trauma Shock) */}
-      <Formato051Modal
-        abierto={modal051Abierto}
-        cerrar={() => setModal051Abierto(false)}
-        paciente={pacienteSeleccionado}
-        documento={doc051Activo}
-        modo={modo051}
-        alGuardar={handleGuardarAnexo}
-      />
-
-      {/* Modal 5: Formato 001 (Récipe Médico Oficial) */}
-      <Formato001Modal
-        abierto={modal001Abierto}
-        cerrar={() => setModal001Abierto(false)}
-        paciente={pacienteSeleccionado}
-        documento={doc001Activo}
-        modo={modo001}
-        alGuardar={handleGuardarAnexo}
-      />
-
-      {/* Modal 6: Nota Oficial de Evolución / Modificación Clínica */}
-      <NotaEvolucionModal
-        abierto={modalEvolucionAbierto}
-        cerrar={() => setModalEvolucionAbierto(false)}
-        paciente={pacienteSeleccionado}
-        documento={docEvolucionActivo}
-        modo={modoEvolucion}
-        alGuardar={handleGuardarAnexo}
       />
 
     </div>

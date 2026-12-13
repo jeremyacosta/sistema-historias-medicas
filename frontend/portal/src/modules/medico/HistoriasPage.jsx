@@ -6,8 +6,10 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { listarPacientes } from '../../api/pacientes'
+import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 import HistorialClinicoPanel from '../../components/historias/HistorialClinicoPanel'
 
 // ── Archivo de historias clínicas (demo — fuente: tabla historias_emergencia_051) ──
@@ -137,13 +139,17 @@ const ESTADO_CONFIG = {
   urgente:         { label: 'Urgencia activa',  bg: 'bg-red-50',       text: 'text-red-700',     dot: '#DC2626' },
 }
 
+const TRIAJE_LABELS = {
+  'I':   'Inmediato',
+  'II':  'Emergencia',
+  'III': 'Urgencia',
+  'IV':  'Semi-urgente',
+  'V':   'No urgente',
+}
+
 const SERVICIOS_FILTRO = [
   'Todos los servicios',
-  'Emergencia Adultos',
-  'Medicina Interna',
-  'Consulta Externa',
-  'Ortopedia',
-  'Pediatría',
+  ...ESPECIALIDADES_INSTITUTO,
 ]
 
 // ── SVG Iconos ────────────────────────────────────────────────
@@ -165,25 +171,71 @@ const IconLimpiar = () => (
 
 export default function HistoriasPage() {
   const { usuario } = useAuth()
-  const [busqueda, setBusqueda]           = useState('')
-  const [filtroTriaje, setFiltroTriaje]   = useState('todos')
-  const [filtroServicio, setFiltroServicio] = useState('Todos los servicios')
-  const [pacienteActivo, setPacienteActivo] = useState(null)
+  const [historias, setHistorias]             = useState(ARCHIVO_HISTORIAS)
+  const [cargando, setCargando]               = useState(true)
+  const [busqueda, setBusqueda]               = useState('')
+  const [filtroTriaje, setFiltroTriaje]       = useState('todos')
+  const [filtroServicio, setFiltroServicio]   = useState('Todos los servicios')
+  const [pacienteActivo, setPacienteActivo]   = useState(null)
+
+  useEffect(() => {
+    let activo = true
+    const cargarExpedientes = async () => {
+      setCargando(true)
+      try {
+        const list = await listarPacientes()
+        if (!activo) return
+        if (Array.isArray(list) && list.length > 0) {
+          const mapeados = list.map((p) => {
+            const triajeKey = p.triaje || 'IV'
+            const tc = TRIAJE_CONFIG[triajeKey] || TRIAJE_CONFIG['IV']
+            const docs = Array.isArray(p.documentos) ? p.documentos : []
+            return {
+              ...p,
+              historia: p.numero_historia || 'SIN-HIST',
+              cedula: p.cedula || '—',
+              nombre: p.nombre_completo || `${p.nombre || ''} ${p.apellido || ''}`.trim() || 'Paciente',
+              edad: p.edad ?? '—',
+              sangre: p.tipo_sangre || p.grupo_sanguineo || 'N/D',
+              alergia: p.alergias_conocidas && p.alergias_conocidas !== 'Negadas' ? p.alergias_conocidas : null,
+              sexo: p.sexo || 'M',
+              triaje: triajeKey,
+              triajeLabel: p.triajeLabel || TRIAJE_LABELS[triajeKey] || 'Consulta',
+              triajeColor: p.triajeColor || tc.dot,
+              ultimaAtencion: p.ultimaAtencion || (p.creado_en ? String(p.creado_en).slice(0, 10) : 'Hoy'),
+              totalAtenciones: docs.length || p.totalAtenciones || 1,
+              motivo: p.motivo || p.diagnostico_admision || 'Expediente F-052 registrado en sistema',
+              servicio: p.servicio_actual || 'Sala de Consulta Externa (Adulto)',
+              medicoTratante: p.medicoTratante || 'Médico de Guardia',
+              estado: p.estado || 'consulta',
+            }
+          })
+          setHistorias(mapeados)
+        }
+      } catch (err) {
+        console.warn('[HistoriasPage] Usando archivo demo:', err.message)
+      } finally {
+        if (activo) setCargando(false)
+      }
+    }
+    cargarExpedientes()
+    return () => { activo = false }
+  }, [])
 
   // Filtrado reactivo
   const historiasFiltradas = useMemo(() => {
     const q = busqueda.toLowerCase().trim()
-    return ARCHIVO_HISTORIAS.filter(h => {
+    return historias.filter(h => {
       const matchBusqueda =
         !q ||
-        h.nombre.toLowerCase().includes(q) ||
-        h.cedula.replace(/\./g, '').includes(q.replace(/\./g, '')) ||
-        h.historia.toLowerCase().includes(q)
+        (h.nombre || '').toLowerCase().includes(q) ||
+        String(h.cedula || '').replace(/\./g, '').includes(q.replace(/\./g, '')) ||
+        (h.historia || '').toLowerCase().includes(q)
       const matchTriaje   = filtroTriaje === 'todos' || h.triaje === filtroTriaje
       const matchServicio = filtroServicio === 'Todos los servicios' || h.servicio === filtroServicio
       return matchBusqueda && matchTriaje && matchServicio
     })
-  }, [busqueda, filtroTriaje, filtroServicio])
+  }, [historias, busqueda, filtroTriaje, filtroServicio])
 
   const hayFiltros = busqueda || filtroTriaje !== 'todos' || filtroServicio !== 'Todos los servicios'
   const limpiarFiltros = () => {
@@ -193,11 +245,11 @@ export default function HistoriasPage() {
   }
 
   const stats = useMemo(() => ({
-    total:          ARCHIVO_HISTORIAS.length,
-    hospitalizados: ARCHIVO_HISTORIAS.filter(h => h.estado === 'hospitalizacion').length,
-    observacion:    ARCHIVO_HISTORIAS.filter(h => h.estado === 'observacion').length,
-    atencionesMes:  ARCHIVO_HISTORIAS.reduce((s, h) => s + h.totalAtenciones, 0),
-  }), [])
+    total:          historias.length,
+    hospitalizados: historias.filter(h => h.estado === 'hospitalizacion').length,
+    observacion:    historias.filter(h => h.estado === 'observacion').length,
+    atencionesMes:  historias.reduce((s, h) => s + (h.totalAtenciones || 0), 0),
+  }), [historias])
 
   const inicialesM = `${usuario?.nombre?.[0] || 'M'}${usuario?.apellido?.[0] || 'D'}`
 
@@ -335,7 +387,8 @@ export default function HistoriasPage() {
         </div>
 
         <p className="text-[10px] text-slate-400 font-medium">
-          Mostrando <strong className="text-slate-700">{historiasFiltradas.length}</strong> de {ARCHIVO_HISTORIAS.length} expedientes registrados
+          Mostrando <strong className="text-slate-700">{historiasFiltradas.length}</strong> de {historias.length} expedientes registrados
+          {cargando && <span className="ml-2 text-blue-600 font-bold">Sincronizando...</span>}
         </p>
       </div>
 

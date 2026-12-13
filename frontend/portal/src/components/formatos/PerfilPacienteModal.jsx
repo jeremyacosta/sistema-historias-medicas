@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 //  src/components/formatos/PerfilPacienteModal.jsx
 //  PERFIL INTEGRAL DEL PACIENTE Y EXPEDIENTE DOCUMENTAL FOLIADO
 //  Normativa MPPS: Historial Inmutable y Cadena de Custodia (Append-Only)
@@ -40,6 +40,7 @@ export default function PerfilPacienteModal({
   onVerDocumento,
   onAnexarDocumento,
   onConsultarHistoria,
+  soloAdmision = false,
 }) {
   if (!abierto || !paciente) return null
 
@@ -63,7 +64,7 @@ export default function PerfilPacienteModal({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30">
-                  EXPEDIENTE CLÍNICO FOLIADO
+                  {soloAdmision ? 'EXPEDIENTE ADMINISTRATIVO F-052' : 'EXPEDIENTE CLÍNICO FOLIADO'}
                 </span>
                 <span className="text-xs text-slate-400">· MPPS Distrito Sanitario N° 7</span>
               </div>
@@ -77,7 +78,7 @@ export default function PerfilPacienteModal({
           </div>
 
           <div className="flex items-center gap-3">
-            {onConsultarHistoria && (
+            {!soloAdmision && onConsultarHistoria && (
               <button
                 onClick={() => onConsultarHistoria(paciente)}
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/30 transition-all cursor-pointer"
@@ -88,13 +89,15 @@ export default function PerfilPacienteModal({
               </button>
             )}
 
-            <button
-              onClick={() => onAnexarDocumento(paciente)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-600/30 transition-all cursor-pointer"
-            >
-              <IconPlusCircle />
-              <span>Anexar Nuevo Documento</span>
-            </button>
+            {!soloAdmision && onAnexarDocumento && (
+              <button
+                onClick={() => onAnexarDocumento(paciente)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-600/30 transition-all cursor-pointer"
+              >
+                <IconPlusCircle />
+                <span>Anexar Nuevo Documento</span>
+              </button>
+            )}
 
             <button
               onClick={cerrar}
@@ -220,7 +223,9 @@ export default function PerfilPacienteModal({
                       </div>
 
                       <p className="text-xs text-slate-600 line-clamp-2">
-                        {doc.resumen || 'Registro médico oficial foliado.'}
+                        {soloAdmision && doc.tipo !== 'F052'
+                          ? 'Contenido clínico protegido — acceso exclusivo del médico tratante.'
+                          : (doc.resumen || 'Registro médico oficial foliado.')}
                       </p>
 
                       <div className="flex items-center gap-3 text-[11px] text-slate-400 font-medium">
@@ -232,16 +237,23 @@ export default function PerfilPacienteModal({
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-center flex-shrink-0">
-                    <button
-                      onClick={() => onVerDocumento(doc, paciente)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-300 font-bold text-xs transition-all cursor-pointer shadow-sm"
-                    >
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                      </svg>
-                      <span>Ver Documento Original</span>
-                    </button>
+                    {(!soloAdmision || doc.tipo === 'F052') ? (
+                      <button
+                        onClick={() => onVerDocumento(doc, paciente)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-300 font-bold text-xs transition-all cursor-pointer shadow-sm"
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                        <span>Ver Documento Original</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 text-slate-400 border border-slate-200 font-bold text-[11px]">
+                        <IconLockClosed />
+                        <span>Confidencial Médico</span>
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}

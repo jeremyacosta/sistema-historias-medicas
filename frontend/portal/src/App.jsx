@@ -19,6 +19,7 @@ import MedicoDashboard       from './modules/medico/MedicoDashboard'
 import HistoriasPage         from './modules/medico/HistoriasPage'
 import NotasEvolucionPage    from './modules/medico/NotasEvolucionPage'
 import RecetasPage           from './modules/medico/RecetasPage'
+import OrdenesParaclinicasPage from './modules/medico/OrdenesParaclinicasPage'
 import TeleasistenciaMedicoPage from './modules/medico/TeleasistenciaMedicoPage'
 // ── Módulo Admisión ───────────────────────────────────────────
 import DashboardPage         from './modules/admision/DashboardPage'
@@ -161,6 +162,7 @@ export default function App() {
                 <Route index element={<RecetasPage />} />
               </Route>
               <Route path="/medico/notas" element={<NotasEvolucionPage />} />
+              <Route path="/medico/ordenes" element={<OrdenesParaclinicasPage />} />
               <Route path="/medico/teleconsulta" element={<TeleasistenciaMedicoPage />} />
             </Route>
           </Route>
@@ -207,6 +209,7 @@ export default function App() {
             <Route element={<PacienteLayout />}>
               <Route path="/paciente/dashboard"  element={<PacienteDashboard />} />
               <Route path="/paciente/recetas"    element={<PacienteDashboard />} />
+              <Route path="/paciente/examenes"   element={<PacienteDashboard />} />
               <Route path="/paciente/historial"  element={<PacienteDashboard />} />
               <Route path="/paciente/teleconsulta" element={<TeleconsultaPage />} />
               <Route path="/paciente/privacidad" element={<PacienteDashboard />} />

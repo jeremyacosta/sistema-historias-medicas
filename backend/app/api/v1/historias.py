@@ -34,7 +34,7 @@ async def registrar_historia_051(
     payload: HistoriaEmergencia051Create,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "medico")),
+    current_user: Usuario = Depends(require_roles("medico")),
 ):
     """
     Registro oficial de Historia Clínica de Emergencia F-051 (Validez: 48 Horas).
@@ -112,7 +112,7 @@ async def consultar_historial_paciente(
     cedula: str,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("admin", "medico", "admision")),
+    current_user: Usuario = Depends(require_roles("medico")),
 ):
     """
     Consulta integral del historial del paciente para el HistorialClinicoPanel del Doctor.
