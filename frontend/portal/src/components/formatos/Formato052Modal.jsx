@@ -52,6 +52,9 @@ export default function Formato052Modal({
     nombre_medico: 'Dr. Héctor Morales',
     direccion_actual: '',
     telefono: '',
+    correo: '',
+    tipo_sangre: '',
+    alergias_conocidas: '',
     
     // Contacto de emergencia (R9-R10)
     avisar_emergencia_a: '',
@@ -113,6 +116,9 @@ export default function Formato052Modal({
         nombre_medico: src.nombre_medico || src.medico_tratante || 'Dr. Héctor Morales',
         direccion_actual: src.direccion_actual || src.direccion || '',
         telefono: src.telefono || src.telefono_principal || '',
+        correo: src.correo || src.email || '',
+        tipo_sangre: src.tipo_sangre || '',
+        alergias_conocidas: src.alergias_conocidas || '',
         avisar_emergencia_a: src.avisar_emergencia_a || src.nombre_contacto_emergencia || '',
         telefono_emergencia: src.telefono_emergencia || '',
         direccion_emergencia: src.direccion_emergencia || src.direccion || '',
@@ -577,9 +583,9 @@ export default function Formato052Modal({
                     </div>
                   </div>
 
-                  {/* R8: Dirección Actual Completa | Teléfono */}
+                  {/* R8: Dirección Actual Completa | Teléfono | Correo Electrónico */}
                   <div className="grid grid-cols-12 divide-x-2 divide-slate-800">
-                    <div className="col-span-9 p-2">
+                    <div className="col-span-12 md:col-span-5 p-2">
                       <label className="block text-[10px] font-black uppercase text-slate-600 mb-0.5">DIRECCIÓN ACTUAL COMPLETA:</label>
                       <input
                         type="text"
@@ -589,14 +595,58 @@ export default function Formato052Modal({
                         className={inputCellClass}
                       />
                     </div>
-                    <div className="col-span-3 p-2">
-                      <label className="block text-[10px] font-black uppercase text-slate-600 mb-0.5">TELÉFONO:</label>
+                    <div className="col-span-6 md:col-span-3 p-2">
+                      <label className="block text-[10px] font-black uppercase text-slate-600 mb-0.5">TELÉFONO PRINCIPAL *:</label>
                       <input
-                        type="text"
+                        type="tel"
+                        required={!esInmutable}
                         value={datos.telefono}
                         onChange={(e) => handleChange('telefono', e.target.value)}
                         placeholder="0412-1234567"
                         className={`${inputCellClass} font-mono`}
+                      />
+                    </div>
+                    <div className="col-span-6 md:col-span-4 p-2">
+                      <label className="block text-[10px] font-black uppercase text-slate-600 mb-0.5">CORREO ELECTRÓNICO (TELEASISTENCIA):</label>
+                      <input
+                        type="email"
+                        value={datos.correo}
+                        onChange={(e) => handleChange('correo', e.target.value)}
+                        placeholder="paciente@correo.com"
+                        className={inputCellClass}
+                      />
+                    </div>
+                  </div>
+
+                  {/* R8-B: Grupo Sanguíneo | Alergias Conocidas */}
+                  <div className="grid grid-cols-12 divide-x-2 divide-slate-800">
+                    <div className="col-span-4 md:col-span-3 p-2">
+                      <label className="block text-[10px] font-black uppercase text-slate-600 mb-0.5">GRUPO SANGUÍNEO:</label>
+                      <select
+                        value={datos.tipo_sangre}
+                        onChange={(e) => handleChange('tipo_sangre', e.target.value)}
+                        disabled={esInmutable}
+                        className={`${inputCellClass} bg-white`}
+                      >
+                        <option value="">No especificado</option>
+                        <option value="O+">O+</option>
+                        <option value="O-">O-</option>
+                        <option value="A+">A+</option>
+                        <option value="A-">A-</option>
+                        <option value="B+">B+</option>
+                        <option value="B-">B-</option>
+                        <option value="AB+">AB+</option>
+                        <option value="AB-">AB-</option>
+                      </select>
+                    </div>
+                    <div className="col-span-8 md:col-span-9 p-2">
+                      <label className="block text-[10px] font-black uppercase text-slate-600 mb-0.5">ALERGIAS CONOCIDAS / ANTECEDENTES DE ALERTA:</label>
+                      <input
+                        type="text"
+                        value={datos.alergias_conocidas}
+                        onChange={(e) => handleChange('alergias_conocidas', e.target.value)}
+                        placeholder="Ej: Penicilina, AINEs, o 'Ninguna conocida'"
+                        className={inputCellClass}
                       />
                     </div>
                   </div>

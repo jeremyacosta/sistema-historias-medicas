@@ -56,7 +56,7 @@ async def listar_pacientes(
                 Paciente.numero_historia.ilike(termino)
             )
         )
-    pacientes = query.order_by(Paciente.created_at.desc()).limit(100).all()
+    pacientes = query.order_by(Paciente.creado_en.desc()).limit(100).all()
     items = [PacienteResponse.model_validate(p).model_dump(mode="json") for p in pacientes]
     return {
         "status": "success",
@@ -107,6 +107,7 @@ async def registrar_paciente(
             nombre=payload.nombre,
             apellido=payload.apellido,
             telefono=payload.telefono_principal,
+            email=(payload.correo.strip().lower() if payload.correo and payload.correo.strip() else None),
             password_hash=hash_password(password_provisional),
             rol_id=rol_paciente.id if rol_paciente else 4,
             debe_cambiar_pass=True,
@@ -131,6 +132,7 @@ async def registrar_paciente(
         municipio=payload.municipio,
         estado_residencia=payload.estado_residencia,
         telefono_principal=payload.telefono_principal,
+        correo=(payload.correo.strip().lower() if payload.correo and payload.correo.strip() else None),
         telefono_emergencia=payload.telefono_emergencia,
         nombre_contacto_emergencia=payload.nombre_contacto_emergencia,
         tipo_sangre=payload.tipo_sangre,
@@ -333,6 +335,13 @@ async def actualizar_datos_contacto_propios(
     if payload.telefono_principal is not None and payload.telefono_principal != paciente.telefono_principal:
         paciente.telefono_principal = payload.telefono_principal.strip()
         cambios.append("teléfono principal")
+
+    if payload.correo is not None and payload.correo.strip().lower() != (paciente.correo or "").lower():
+        correo_limpio = payload.correo.strip().lower() or None
+        paciente.correo = correo_limpio
+        if correo_limpio:
+            current_user.email = correo_limpio
+        cambios.append("correo electrónico")
 
     if payload.telefono_emergencia is not None and payload.telefono_emergencia != paciente.telefono_emergencia:
         paciente.telefono_emergencia = payload.telefono_emergencia.strip()

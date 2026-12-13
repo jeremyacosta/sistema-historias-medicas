@@ -34,6 +34,7 @@ class Paciente(Base):
     municipio                       = Column(String(100))
     estado_residencia               = Column(String(100))
     telefono_principal              = Column(String(20))
+    correo                          = Column(String(150))
     telefono_emergencia             = Column(String(20))
     nombre_contacto_emergencia      = Column(String(150))
 

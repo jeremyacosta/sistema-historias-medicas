@@ -1,27 +1,38 @@
 // ============================================================
 //  src/modules/medico/TeleasistenciaMedicoPage.jsx
-//  M6 — Consola de Teleasistencia Médica con Videollamada WebRTC
-//       y Copiloto IA de Resumen Clínico (Formato SOAP)
+//  M6 — Consola de Teleasistencia Médica Real (PostgreSQL)
+//       Agenda con Paciente Específico, Sala Jitsi Multi-Red,
+//       Invitación WhatsApp/Correo, Chat Auditado y MediBot IA
 //  Cosmos Clinical Command · Acento: Azul Clínico #2563EB
 //  Instituto Municipal de Salud Ana Francisca Pérez de León
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useAuth } from '../../contexts/AuthContext'
+import { listarPacientes } from '../../api/pacientes'
+import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
+import {
+  listarTeleconsultas,
+  obtenerDetalleTeleconsulta,
+  crearTeleconsulta,
+  activarSalaTeleconsulta,
+  enviarMensajeTeleconsulta,
+  concluirTeleconsulta,
+} from '../../api/teleconsulta'
 import Formato001Modal from '../../components/formatos/Formato001Modal'
 import VideoLlamadaClinicaModal from '../../components/teleconsulta/VideoLlamadaClinicaModal'
 
-// ── SVG Íconos Vectoriales Cosmos ────────────────────────────
+// ── SVG Íconos Vectoriales (Cero Emojis) ─────────────────────
 const IconVideo = () => (
-  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M15 10l4.553-2.069A1 1 0 0121 8.816v6.368a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
   </svg>
 )
-const IconChat = () => (
-  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+const IconPlus = () => (
+  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
   </svg>
 )
 const IconSend = () => (
@@ -34,584 +45,951 @@ const IconCheckCircle = () => (
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
   </svg>
 )
-const IconClock = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-  </svg>
-)
 const IconDocument = () => (
   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
   </svg>
 )
-const IconUser = () => (
-  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+const IconPhone = () => (
+  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
   </svg>
 )
-const IconSparkle = () => (
+const IconMail = () => (
+  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+  </svg>
+)
+const IconLink = () => (
+  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+  </svg>
+)
+const IconCalendar = () => (
+  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+  </svg>
+)
+const IconRefresh = () => (
   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
   </svg>
 )
 
-// ── Cola inicial de teleconsultas demo ───────────────────────
-const COLA_INICIAL = [
-  {
-    id: 'TC-2026-002',
-    paciente_nombre: 'María Eugenia Salazar',
-    paciente_cedula: 'V-18.452.901',
-    edad: '34 años', sexo: 'F',
-    triaje: 'Verde (Nivel IV)', triajeColor: 'bg-emerald-500',
-    hora_solicitud: '09:00',
-    motivo: 'Control tensional y evaluación de medicación antihipertensiva',
-    estado: 'en_curso', historia_nro: 'H-019482',
-    antecedentes: 'Hipertensión Arterial Primaria (2021). Sin alergias conocidas.',
-    signos: { ta: '135/85 mmHg', fc: '76 lpm', spo2: '98%', temp: '36.6 °C' },
-    mensajes: [
-      { id: 1, remitente: 'paciente', nombre: 'María Salazar', hora: '09:02', texto: 'Buenos días doctor. Me he tomado la presión estos tres días y se ha mantenido en 135/85.' },
-      { id: 2, remitente: 'medico', nombre: 'Dr. Héctor Morales', hora: '09:04', texto: 'Buenos días Sra. María. ¿Ha presentado mareos, cefalea o visión borrosa?' },
-      { id: 3, remitente: 'paciente', nombre: 'María Salazar', hora: '09:05', texto: 'No doctor, ningún síntoma. Solo quería validar si mantengo la dosis de Losartán 50mg.' },
-    ]
-  },
-  {
-    id: 'TC-2026-003',
-    paciente_nombre: 'José Antonio Rondón',
-    paciente_cedula: 'V-14.789.231',
-    edad: '45 años', sexo: 'M',
-    triaje: 'Amarillo (Nivel III)', triajeColor: 'bg-amber-500',
-    hora_solicitud: '10:15',
-    motivo: 'Tos seca persistente de 4 días y dolor retroesternal leve al toser',
-    estado: 'espera', historia_nro: 'H-018933',
-    antecedentes: 'Asma bronquial en infancia. Fumador social.',
-    signos: { ta: '120/80 mmHg', fc: '84 lpm', spo2: '97%', temp: '37.1 °C' },
-    mensajes: [
-      { id: 1, remitente: 'paciente', nombre: 'José Rondón', hora: '10:16', texto: 'Hola doctor, tengo tos constante y me duele un poco el pecho cuando toso fuerte. No tengo fiebre.' }
-    ]
-  },
-  {
-    id: 'TC-2026-001',
-    paciente_nombre: 'Carlos Eduardo Peña',
-    paciente_cedula: 'V-22.345.678',
-    edad: '27 años', sexo: 'M',
-    triaje: 'Verde (Nivel IV)', triajeColor: 'bg-emerald-500',
-    hora_solicitud: '08:15',
-    motivo: 'Seguimiento síndrome febril y cefalea pulsátil',
-    estado: 'completada', historia_nro: 'H-020114',
-    antecedentes: 'Alergia a la Penicilina.',
-    signos: { ta: '115/75 mmHg', fc: '72 lpm', spo2: '99%', temp: '36.8 °C' },
-    conclusion: 'Evolución satisfactoria. Se indicó continuar hidratación oral y analgésico según necesidad.',
-    mensajes: [
-      { id: 1, remitente: 'medico', nombre: 'Dr. Héctor Morales', hora: '08:20', texto: 'Buenos días Carlos. ¿Cómo sigue la fiebre?' },
-      { id: 2, remitente: 'paciente', nombre: 'Carlos Peña', hora: '08:22', texto: 'Ya sin fiebre doctor, muchas gracias. Solo un poco de cansancio.' },
-      { id: 3, remitente: 'medico', nombre: 'Dr. Héctor Morales', hora: '08:25', texto: 'Excelente. Damos de alta el seguimiento. Cuídese mucho.' }
-    ]
-  }
-]
-
-// ── Motor de Resumen Clínico IA (Análisis NLP Clínico) ───────
-function generarResumenCopiloto(mensajes, paciente, signos, medicoNombre) {
-  const textoTotal = mensajes.map(m => m.texto).join(' ').toLowerCase()
-
-  // Detección de síntomas clave por patrones NLP
-  const mapaSintomas = {
-    'presión alta': /presion|hipertens|135|140|sistolic/i,
-    'cefalea / dolor de cabeza': /cefalea|dolor de cabeza|cefal/i,
-    'mareos o vértigo': /mareo|vertigo|inestabilid/i,
-    'tos': /tos|toser|tosiendo/i,
-    'fiebre': /fiebre|temperature|calor|febrile/i,
-    'dolor torácico': /pecho|dolor torácico|retroesternal|cardíaco/i,
-    'disnea': /falta de aire|dificultad respiratoria|dism/i,
-    'fatiga': /cansancio|fatiga|agotamiento/i,
-    'visión borrosa': /vision borrosa|visión borrosa|vista/i,
-  }
-  const sintomasDetectados = Object.entries(mapaSintomas)
-    .filter(([, regex]) => regex.test(textoTotal))
-    .map(([nombre]) => nombre)
-
-  // Detección de medicamentos mencionados
-  const medicamentos = [
-    'losartán','losartan','paracetamol','ibuprofeno','enalapril','captopril',
-    'aspirina','metformina','atorvastatina','omeprazol','amoxicilina','azitromicina',
-  ].filter(m => textoTotal.includes(m))
-
-  const fecha = new Date().toLocaleDateString('es-VE', { day: '2-digit', month: 'long', year: 'numeric' })
-  const hora = new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
-
-  const motivoTexto = mensajes.find(m => m.remitente === 'paciente')?.texto || 'Consulta de seguimiento'
-  const ultimoMensajePaciente = [...mensajes].filter(m => m.remitente === 'paciente').slice(-1)[0]?.texto || ''
-  const indicacionMedico = [...mensajes].filter(m => m.remitente === 'medico').slice(-1)[0]?.texto || ''
-
-  return `NOTA DE EVOLUCIÓN — TELEASISTENCIA MÉDICA OFICIAL
-═══════════════════════════════════════════════════
-Institución: Instituto Municipal de Salud Ana Francisca Pérez de León
-Módulo: M6 · Teleasistencia Digital · MPPS DS-7
-Fecha y Hora: ${fecha} · ${hora}
-Paciente: ${paciente.paciente_nombre} | C.I.: ${paciente.paciente_cedula}
-Historia Clínica: ${paciente.historia_nro} | Edad: ${paciente.edad} | Sexo: ${paciente.sexo}
-Médico Tratante: ${medicoNombre || 'Dr. Médico de Guardia'}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-S — SUBJETIVO (Motivo y Síntomas Referidos por el Paciente):
-Paciente refiere: "${motivoTexto}"
-Última comunicación del paciente: "${ultimoMensajePaciente}"
-${sintomasDetectados.length > 0
-  ? `Síntomas detectados en la sesión: ${sintomasDetectados.join(', ')}.`
-  : 'Sin síntomas de alarma reportados activamente durante la sesión.'}
-
-O — OBJETIVO (Signos Vitales Reportados Remotamente):
-  · T.A.: ${signos?.ta || 'No reportada'}
-  · Freq. Cardíaca: ${signos?.fc || 'No reportada'}
-  · SpO₂ (Oximetría): ${signos?.spo2 || 'No reportada'}
-  · Temperatura: ${signos?.temp || 'No reportada'}
-Antecedentes relevantes: ${paciente.antecedentes || 'No registrados en esta sesión.'}
-
-A — ANÁLISIS CLÍNICO (Evaluación del Médico):
-Teleconsulta de ${mensajes.length > 3 ? 'seguimiento activo con intercambio clínico extenso' : 'evaluación inicial'}. ${
-  sintomasDetectados.length === 0
-    ? 'Paciente hemodinámicamente estable según datos reportados. Sin signos de alarma identificados.'
-    : `Se identificaron hallazgos clínicos relevantes: ${sintomasDetectados.join(', ')}. Requiere seguimiento.`}
-
-P — PLAN Y CONDUCTA MÉDICA:
-${medicamentos.length > 0
-  ? `  · Continuar tratamiento farmacológico con: ${medicamentos.map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')}.`
-  : '  · Continuar manejo médico previo según indicaciones del expediente clínico.'}
-  · Indicación del médico: "${indicacionMedico}"
-  · Control ambulatorio. Acudir a Emergencias si presenta deterioro clínico, disnea o dolor torácico intenso.
-  · Próxima evaluación: a criterio del médico tratante.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-[Resumen generado por Copiloto IA Clínico · Supervisión y validación médica obligatoria]
-[Auditado bajo SHA-256 · Sesión inmutable registrada en auditoria_accesos · MPPS DS-7]`
+const COLOR_TRIAJE = {
+  Rojo: 'bg-red-600',
+  Naranja: 'bg-orange-500',
+  Amarillo: 'bg-amber-500',
+  Verde: 'bg-emerald-500',
+  Azul: 'bg-blue-500',
 }
 
-// ═════════════════════════════════════════════════════════════
-//  COMPONENTE PRINCIPAL
-// ═════════════════════════════════════════════════════════════
+function normalizarTelefonoWhatsApp(tel) {
+  if (!tel) return null
+  const digitos = String(tel).replace(/\D/g, '')
+  if (!digitos) return null
+  if (digitos.startsWith('58')) return digitos
+  if (digitos.startsWith('0')) return `58${digitos.slice(1)}`
+  return `58${digitos}`
+}
+
 export default function TeleasistenciaMedicoPage() {
   const { usuario } = useAuth()
-  const [teleconsultas, setTeleconsultas] = useState(COLA_INICIAL)
-  const [seleccionadaId, setSeleccionadaId] = useState('TC-2026-002')
-  const [filtroEstado, setFiltroEstado] = useState('activas')
-  const [nuevoMensaje, setNuevoMensaje] = useState('')
-  const [notaEvolucion, setNotaEvolucion] = useState('')
-  const [modalRecipe, setModalRecipe] = useState(false)
+
+  const [citas, setCitas] = useState([])
+  const [citaActivaId, setCitaActivaId] = useState(null)
+  const [mensajes, setMensajes] = useState([])
+  const [cargando, setCargando] = useState(true)
+  const [filtroTab, setFiltroTab] = useState('activas') // 'activas' | 'cerradas'
+
+  // Chat
+  const [mensajeTexto, setMensajeTexto] = useState('')
+  const [enviandoMsg, setEnviandoMsg] = useState(false)
+
+  // Modal Nueva Teleconsulta (Selector de Paciente + Fecha/Hora)
+  const [modalNueva, setModalNueva] = useState(false)
+  const [pacientesLista, setPacientesLista] = useState([])
+  const [busquedaPac, setBusquedaPac] = useState('')
+  const [pacienteElegido, setPacienteElegido] = useState(null)
+  const [formNueva, setFormNueva] = useState({
+    servicio: 'Medicina General',
+    fecha_programada: new Date().toISOString().split('T')[0],
+    hora_programada: new Date().toTimeString().slice(0, 5),
+    modalidad: 'programada',
+    triaje_color: 'Verde',
+    triaje_nivel: 'Nivel IV',
+    motivo: '',
+  })
+  const [creandoCita, setCreandoCita] = useState(false)
+  const [errorNueva, setErrorNueva] = useState('')
+
+  // Modales Clínicos
   const [modalVideo, setModalVideo] = useState(false)
-  const [panelIA, setPanelIA] = useState(false)
-  const [resumenIA, setResumenIA] = useState('')
-  const [cargandoIA, setCargandoIA] = useState(false)
-  const [consentimientoIA, setConsentimientoIA] = useState(false)
+  const [modalReceta, setModalReceta] = useState(false)
+  const [modalConcluir, setModalConcluir] = useState(false)
+  const [formCierre, setFormCierre] = useState({
+    soap_subjetivo: '',
+    soap_objetivo: '',
+    soap_analisis: '',
+    soap_plan: '',
+    diagnostico_cie10: 'Z00.0',
+    diagnostico_desc: '',
+    duracion_segundos: 0,
+  })
+  const [concluyendo, setConcluyendo] = useState(false)
+
   const [toastMsg, setToastMsg] = useState('')
   const [horaActual, setHoraActual] = useState(
     new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
   )
 
+  const toast = (msg) => {
+    setToastMsg(msg)
+    setTimeout(() => setToastMsg(''), 5000)
+  }
+
   useEffect(() => {
-    const timer = setInterval(() => {
+    const t = setInterval(() => {
       setHoraActual(new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }))
     }, 30000)
-    return () => clearInterval(timer)
+    return () => clearInterval(t)
   }, [])
 
-  const tc = teleconsultas.find(t => t.id === seleccionadaId) || teleconsultas[0]
-  const totalEspera = teleconsultas.filter(t => t.estado === 'espera').length
-  const totalEnCurso = teleconsultas.filter(t => t.estado === 'en_curso').length
-  const totalCompletadas = teleconsultas.filter(t => t.estado === 'completada').length
-  const consultasFiltradas = teleconsultas.filter(t =>
-    filtroEstado === 'activas' ? (t.estado === 'espera' || t.estado === 'en_curso') : t.estado === 'completada'
+  const cargarCitas = useCallback(async (mantenerSeleccion = true) => {
+    try {
+      const lista = await listarTeleconsultas()
+      setCitas(lista)
+      if (lista.length > 0 && (!mantenerSeleccion || !citaActivaId)) {
+        setCitaActivaId(lista[0].id)
+      }
+    } catch (err) {
+      console.warn('Error cargando teleconsultas:', err)
+    } finally {
+      setCargando(false)
+    }
+  }, [citaActivaId])
+
+  useEffect(() => {
+    cargarCitas(false)
+  }, [])
+
+  // Cargar detalle y mensajes de la cita seleccionada + auto-refresco cada 10s
+  const cargarDetalle = useCallback(async (id) => {
+    if (!id) return
+    try {
+      const det = await obtenerDetalleTeleconsulta(id)
+      setMensajes(det.mensajes || [])
+      setCitas((prev) => prev.map((c) => (c.id === det.id ? { ...c, ...det } : c)))
+    } catch (err) {
+      console.warn('Error cargando detalle de teleconsulta:', err)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!citaActivaId) return
+    cargarDetalle(citaActivaId)
+    const interval = setInterval(() => cargarDetalle(citaActivaId), 10000)
+    return () => clearInterval(interval)
+  }, [citaActivaId, cargarDetalle])
+
+  // Cargar pacientes al abrir modal de Nueva Teleconsulta
+  const abrirModalNueva = async () => {
+    setErrorNueva('')
+    setPacienteElegido(null)
+    setBusquedaPac('')
+    setFormNueva({
+      servicio: usuario?.especialidad || 'Medicina General',
+      fecha_programada: new Date().toISOString().split('T')[0],
+      hora_programada: new Date().toTimeString().slice(0, 5),
+      modalidad: 'programada',
+      triaje_color: 'Verde',
+      triaje_nivel: 'Nivel IV',
+      motivo: '',
+    })
+    setModalNueva(true)
+    try {
+      const list = await listarPacientes({})
+      setPacientesLista(Array.isArray(list) ? list : [])
+    } catch {
+      setPacientesLista([])
+    }
+  }
+
+  const citaActiva = citas.find((c) => c.id === citaActivaId) || null
+  const citasFiltradas = citas.filter((c) =>
+    filtroTab === 'activas' ? c.estado !== 'concluida' && c.estado !== 'cancelada' : c.estado === 'concluida'
   )
 
-  const toast = (msg) => { setToastMsg(msg); setTimeout(() => setToastMsg(''), 4500) }
+  const totalEspera = citas.filter((c) => c.estado === 'en_espera').length
+  const totalEnCurso = citas.filter((c) => c.estado === 'en_atencion').length
+  const totalConcluidas = citas.filter((c) => c.estado === 'concluida').length
 
-  const enviarMensaje = (e) => {
-    e?.preventDefault()
-    if (!nuevoMensaje.trim() || !tc) return
-    const nuevo = {
-      id: Date.now(), remitente: 'medico',
-      nombre: usuario?.nombre_completo || 'Dr. Médico de Guardia',
-      hora: new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }),
-      texto: nuevoMensaje.trim()
+  // Crear nueva teleconsulta dirigida a un paciente específico
+  const handleCrearTeleconsulta = async (e) => {
+    e.preventDefault()
+    if (!pacienteElegido) {
+      setErrorNueva('Seleccione un paciente del padrón para programar o iniciar la teleconsulta.')
+      return
     }
-    setTeleconsultas(prev => prev.map(t => t.id === tc.id
-      ? { ...t, estado: t.estado === 'espera' ? 'en_curso' : t.estado, mensajes: [...t.mensajes, nuevo] }
-      : t
-    ))
-    setNuevoMensaje('')
-  }
+    if (!formNueva.motivo.trim() || formNueva.motivo.trim().length < 5) {
+      setErrorNueva('Describa el motivo de la teleconsulta (mínimo 5 caracteres).')
+      return
+    }
 
-  const concluirTeleconsulta = async () => {
-    if (!tc) return
-    const conclusion = notaEvolucion.trim() || 'Teleconsulta concluida satisfactoriamente. Indicaciones clínicas brindadas.'
-    
-    // Intentar persistir en backend si es UUID o si el backend está disponible
+    setCreandoCita(true)
+    setErrorNueva('')
     try {
-      const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-      // Si el id es un UUID válido, llamar al endpoint PATCH
-      if (tc.id && tc.id.length > 20) {
-        await fetch(`http://localhost:8000/api/v1/teleconsulta/${tc.id}/concluir`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            soap_subjetivo: tc.motivo || '',
-            soap_objetivo: JSON.stringify(tc.signos || {}),
-            soap_analisis: conclusion,
-            soap_plan: 'Control ambulatorio e indicaciones remitidas al paciente.',
-            duracion_segundos: 1080,
-          }),
-        })
+      const nueva = await crearTeleconsulta({
+        paciente_cedula: pacienteElegido.cedula,
+        servicio: formNueva.servicio,
+        fecha_programada: formNueva.fecha_programada,
+        hora_programada: formNueva.hora_programada,
+        modalidad: formNueva.modalidad,
+        triaje_color: formNueva.triaje_color,
+        triaje_nivel: formNueva.triaje_nivel,
+        motivo: formNueva.motivo.trim(),
+      })
+      setCitas((prev) => [nueva, ...prev])
+      setCitaActivaId(nueva.id)
+      setMensajes([])
+      setFiltroTab('activas')
+      setModalNueva(false)
+
+      if (formNueva.modalidad === 'inmediata') {
+        toast(`Sala ${nueva.codigo_sala} activada para ${nueva.paciente_nombre}. Abriendo videollamada...`)
+        setModalVideo(true)
+      } else {
+        toast(`Teleconsulta programada para ${nueva.paciente_nombre} (${nueva.fecha_programada} ${nueva.hora_programada}). Sala: ${nueva.codigo_sala}`)
       }
-    } catch (e) {
-      console.warn('Persistencia en backend opcional falló (modo híbrido):', e)
+    } catch (err) {
+      setErrorNueva(err.response?.data?.detail || 'No se pudo crear la teleconsulta.')
+    } finally {
+      setCreandoCita(false)
     }
-
-    setTeleconsultas(prev => prev.map(t => t.id === tc.id
-      ? { ...t, estado: 'completada', conclusion, duracion: '18 min' }
-      : t
-    ))
-    toast(`Teleconsulta ${tc.id} cerrada y auditada bajo norma MPPS con nota SOAP persistida.`)
-    setNotaEvolucion('')
   }
 
-  const activarCopilotoIA = () => {
-    if (!tc) return
-    setCargandoIA(true)
-    setPanelIA(true)
-    // Simular latencia de procesamiento NLP (~1.5s)
-    setTimeout(() => {
-      const resumen = generarResumenCopiloto(
-        tc.mensajes,
-        tc,
-        tc.signos,
-        usuario?.nombre_completo || 'Dr. Médico de Guardia'
-      )
-      setResumenIA(resumen)
-      setNotaEvolucion(resumen)
-      setCargandoIA(false)
-    }, 1600)
+  // Iniciar / entrar a sala de videollamada (activa estado en PostgreSQL para que el paciente vea el botón)
+  const handleAbrirVideollamada = async () => {
+    if (!citaActiva) return
+    try {
+      if (citaActiva.estado === 'en_espera') {
+        const actualizada = await activarSalaTeleconsulta(citaActiva.id)
+        setCitas((prev) => prev.map((c) => (c.id === actualizada.id ? { ...c, ...actualizada } : c)))
+      }
+      setModalVideo(true)
+    } catch (err) {
+      toast(err.response?.data?.detail || 'No se pudo activar la sala.')
+    }
   }
 
-  const alFinalizarVideo = ({ duracion }) => {
+  // Al cerrar videollamada, prellenar SOAP si MediBot generó resumen
+  const alFinalizarVideo = ({ duracion, duracionSegundos, resumen }) => {
     setModalVideo(false)
-    toast(`Videollamada finalizada. Duración de la sesión: ${duracion}. Auditado bajo MPPS DS-7.`)
+    if (resumen) {
+      setFormCierre((prev) => ({
+        ...prev,
+        soap_subjetivo: resumen.subjetivo || prev.soap_subjetivo,
+        soap_objetivo: resumen.objetivo || prev.soap_objetivo,
+        soap_analisis: resumen.analisis || prev.soap_analisis,
+        soap_plan: resumen.plan || prev.soap_plan,
+        duracion_segundos: duracionSegundos || 0,
+      }))
+      toast(`Videollamada finalizada (${duracion}). Resumen SOAP de MediBot IA precargado para concluir.`)
+      setModalConcluir(true)
+    } else {
+      setFormCierre((prev) => ({ ...prev, duracion_segundos: duracionSegundos || 0 }))
+      toast(`Videollamada finalizada (${duracion}).`)
+    }
   }
+
+  // Enviar mensaje en el canal auditado
+  const handleEnviarMensaje = async (e) => {
+    e?.preventDefault()
+    if (!mensajeTexto.trim() || !citaActiva || enviandoMsg) return
+    setEnviandoMsg(true)
+    try {
+      const msg = await enviarMensajeTeleconsulta(citaActiva.id, mensajeTexto.trim())
+      setMensajes((prev) => [...prev, msg])
+      setMensajeTexto('')
+      if (citaActiva.estado === 'en_espera') {
+        setCitas((prev) => prev.map((c) => (c.id === citaActiva.id ? { ...c, estado: 'en_atencion' } : c)))
+      }
+    } catch (err) {
+      toast(err.response?.data?.detail || 'No se pudo enviar el mensaje.')
+    } finally {
+      setEnviandoMsg(false)
+    }
+  }
+
+  // Concluir teleconsulta + sincronizar Nota de Evolución
+  const handleConcluirConsulta = async (e) => {
+    e.preventDefault()
+    if (!citaActiva || concluyendo) return
+    setConcluyendo(true)
+    try {
+      const cerrada = await concluirTeleconsulta(citaActiva.id, formCierre)
+      setCitas((prev) => prev.map((c) => (c.id === cerrada.id ? { ...c, ...cerrada } : c)))
+      setModalConcluir(false)
+      toast('Teleconsulta concluida y Nota SOAP sincronizada automáticamente a la Historia Clínica y Morbilidad.')
+    } catch (err) {
+      toast(err.response?.data?.detail || 'Error al concluir la consulta.')
+    } finally {
+      setConcluyendo(false)
+    }
+  }
+
+  // Compartir invitación por WhatsApp, Correo o Portapapeles
+  const copiarInvitacion = () => {
+    if (!citaActiva) return
+    const texto = `Instituto Municipal de Salud Ana Francisca Pérez de León — Teleasistencia MPPS\nPaciente: ${citaActiva.paciente_nombre}\nEspecialidad: ${citaActiva.servicio}\nFecha/Hora: ${citaActiva.fecha_programada || 'Hoy'} ${citaActiva.hora_programada || ''}\nEnlace directo a su videollamada: ${citaActiva.enlace_sala}`
+    navigator.clipboard?.writeText(texto)
+    toast('Invitación con enlace de videollamada copiada al portapapeles.')
+  }
+
+  const abrirWhatsApp = () => {
+    if (!citaActiva) return
+    const tel = normalizarTelefonoWhatsApp(citaActiva.paciente_telefono)
+    if (!tel) {
+      toast('Este paciente no tiene teléfono registrado. Copie el enlace manualmente.')
+      return
+    }
+    const msg = encodeURIComponent(
+      `Hola ${citaActiva.paciente_nombre}, le escribe el equipo médico del Instituto Municipal de Salud Ana Francisca Pérez de León. Su teleconsulta de ${citaActiva.servicio} está programada para el ${citaActiva.fecha_programada || 'día de hoy'} a las ${citaActiva.hora_programada || 'hora acordada'}. Puede entrar a su videollamada desde cualquier red aquí: ${citaActiva.enlace_sala}`
+    )
+    window.open(`https://wa.me/${tel}?text=${msg}`, '_blank', 'noopener,noreferrer')
+  }
+
+  const abrirCorreo = () => {
+    if (!citaActiva?.paciente_correo) {
+      toast('Este paciente no tiene correo electrónico registrado.')
+      return
+    }
+    const asunto = encodeURIComponent(`Cita de Teleasistencia · ${citaActiva.servicio} · Hospital Ana Francisca Pérez de León`)
+    const cuerpo = encodeURIComponent(
+      `Estimado(a) ${citaActiva.paciente_nombre},\n\nSu teleconsulta médica ha sido programada:\n- Especialidad: ${citaActiva.servicio}\n- Fecha: ${citaActiva.fecha_programada || 'Hoy'}\n- Hora: ${citaActiva.hora_programada || ''}\n- Código de Sala: ${citaActiva.codigo_sala}\n\nIngrese a su videollamada segura desde su computadora o teléfono:\n${citaActiva.enlace_sala}\n\nInstituto Municipal de Salud Ana Francisca Pérez de León · MPPS DS-7`
+    )
+    window.open(`mailto:${citaActiva.paciente_correo}?subject=${asunto}&body=${cuerpo}`, '_blank')
+  }
+
+  const pacientesFiltradosModal = pacientesLista.filter((p) => {
+    const q = busquedaPac.trim().toLowerCase()
+    if (!q) return true
+    const nombre = `${p.nombre || ''} ${p.apellido || ''} ${p.nombre_completo || ''}`.toLowerCase()
+    return nombre.includes(q) || String(p.cedula || '').includes(q) || String(p.numero_historia || '').toLowerCase().includes(q)
+  })
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* ── HEADER COSMOS CLINICAL COMMAND ─────────────────── */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 md:p-6">
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
-                Módulo M6 · MPPS DS-7
-              </span>
-              <span className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Teleasistencia & Triaje Digital en Vivo
-              </span>
-            </div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Consola de Teleasistencia Médica</h1>
-            <p className="text-xs text-slate-500">Evaluación remota, videollamada clínica HD y Copiloto IA de resumen médico SOAP.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2">
-              <IconClock />
-              <div><div className="text-[10px] uppercase font-bold text-slate-400">Hora</div>
-              <div className="text-sm font-black text-slate-800 tabular-nums">{horaActual}</div></div>
-            </div>
-            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200/80 rounded-xl px-3.5 py-2">
-              <div><div className="text-[10px] uppercase font-bold text-amber-600">En Espera</div>
-              <div className="text-sm font-black text-amber-700 tabular-nums">{totalEspera}</div></div>
-            </div>
-            <div className="flex items-center gap-2 bg-blue-50 border border-blue-200/80 rounded-xl px-3.5 py-2">
-              <div><div className="text-[10px] uppercase font-bold text-blue-600">En Atención</div>
-              <div className="text-sm font-black text-blue-700 tabular-nums">{totalEnCurso}</div></div>
-            </div>
-            <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200/80 rounded-xl px-3.5 py-2">
-              <div><div className="text-[10px] uppercase font-bold text-emerald-600">Completadas</div>
-              <div className="text-sm font-black text-emerald-700 tabular-nums">{totalCompletadas}</div></div>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="max-w-7xl mx-auto space-y-6">
 
-      {/* ── TOAST ───────────────────────────────────────────── */}
+      {/* Toast */}
       {toastMsg && (
-        <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2"><IconCheckCircle /><span>{toastMsg}</span></div>
-          <button onClick={() => setToastMsg('')} className="font-bold text-emerald-700 cursor-pointer">×</button>
+        <div className="fixed bottom-5 right-5 z-[9500] max-w-md bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 text-xs font-semibold flex items-center gap-2.5 animate-fadeIn">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
+          <span>{toastMsg}</span>
         </div>
       )}
 
-      {/* ── GRID PRINCIPAL ──────────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-        {/* COLA DE PACIENTES */}
-        <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <IconVideo />Cola de Pacientes
-            </h2>
-            <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs">
-              {['activas','completadas'].map(f => (
-                <button key={f} onClick={() => setFiltroEstado(f)}
-                  className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer capitalize ${
-                    filtroEstado === f ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
-                  {f === 'activas' ? `Activas (${totalEspera + totalEnCurso})` : `Cerradas (${totalCompletadas})`}
-                </button>
-              ))}
-            </div>
+      {/* ── HEADER DE COMANDO CLÍNICO ─────────────────────────── */}
+      <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+              <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
+              Módulo M6 · Teleasistencia Multi-Red &amp; Agenda Clínica
+            </span>
+            <span className="text-xs font-mono text-slate-500 font-semibold">{horaActual}</span>
           </div>
-          <div className="space-y-2.5 max-h-[560px] overflow-y-auto pr-1">
-            {consultasFiltradas.map(t => (
-              <button key={t.id} onClick={() => setSeleccionadaId(t.id)}
-                className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-2 ${
-                  t.id === tc?.id ? 'bg-blue-50/70 border-blue-400 ring-1 ring-blue-300' : 'bg-white border-slate-200/80 hover:bg-slate-50'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black font-mono text-slate-500">{t.id}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold text-white flex items-center gap-1 ${t.triajeColor}`}>
-                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                    {t.triaje}
-                  </span>
-                </div>
-                <div>
-                  <div className="text-xs font-black text-slate-900">{t.paciente_nombre}</div>
-                  <div className="text-[11px] text-slate-500 font-mono">{t.paciente_cedula} · {t.historia_nro}</div>
-                </div>
-                <div className="text-xs text-slate-600 italic bg-white/60 p-1.5 rounded border border-slate-100 line-clamp-1">
-                  "{t.motivo}"
-                </div>
-                <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
-                  <span>Sol.: {t.hora_solicitud}</span>
-                  <span className="font-semibold uppercase text-slate-600">
-                    {t.estado === 'espera' && 'En Espera'}
-                    {t.estado === 'en_curso' && 'En Atención'}
-                    {t.estado === 'completada' && 'Completada'}
-                  </span>
-                </div>
-              </button>
-            ))}
-          </div>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            Consola de Teleasistencia Médica
+          </h1>
+          <p className="text-xs text-slate-500 max-w-2xl font-medium">
+            Selección directa de pacientes, programación por fecha y hora, salas cifradas WebRTC compatibles con cualquier red (Wi-Fi / 4G / 5G) y copiloto MediBot IA.
+          </p>
         </div>
 
-        {/* PANEL DERECHO */}
-        <div className="lg:col-span-8 space-y-5">
-          {tc && (
-            <>
-              {/* Ficha del paciente */}
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center border border-blue-200">
-                      <IconUser />
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-center">
+              <p className="text-[9px] font-bold uppercase text-amber-700">En Espera</p>
+              <p className="text-base font-black text-amber-800 font-mono tabular-nums">{totalEspera}</p>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-center">
+              <p className="text-[9px] font-bold uppercase text-blue-700">En Sala</p>
+              <p className="text-base font-black text-blue-800 font-mono tabular-nums">{totalEnCurso}</p>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
+              <p className="text-[9px] font-bold uppercase text-emerald-700">Concluidas</p>
+              <p className="text-base font-black text-emerald-800 font-mono tabular-nums">{totalConcluidas}</p>
+            </div>
+          </div>
+
+          <button
+            onClick={abrirModalNueva}
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-lg shadow-blue-600/25 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <IconPlus />
+            Programar / Iniciar Teleconsulta
+          </button>
+        </div>
+      </section>
+
+      {/* ── CONSOLA PRINCIPAL: AGENDA/COLA (IZQ) + ESTACIÓN ACTIVA (DER) ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        {/* COLUMNA IZQUIERDA: AGENDA Y COLA DE PACIENTES */}
+        <aside className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm flex flex-col overflow-hidden">
+          <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/70">
+            <div>
+              <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider">Agenda de Teleconsultas</h2>
+              <p className="text-[10px] text-slate-500">Conectada en vivo a PostgreSQL</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setFiltroTab('activas')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                  filtroTab === 'activas' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Activas ({totalEspera + totalEnCurso})
+              </button>
+              <button
+                onClick={() => setFiltroTab('cerradas')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                  filtroTab === 'cerradas' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Cerradas ({totalConcluidas})
+              </button>
+              <button
+                onClick={() => cargarCitas(true)}
+                title="Refrescar agenda"
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+              >
+                <IconRefresh />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3 space-y-2.5 max-h-[600px] overflow-y-auto">
+            {cargando ? (
+              <div className="py-12 text-center text-xs text-slate-400">Cargando agenda de teleconsultas...</div>
+            ) : citasFiltradas.length === 0 ? (
+              <div className="py-12 px-4 text-center space-y-2">
+                <p className="text-xs font-bold text-slate-700">
+                  {filtroTab === 'activas' ? 'No hay teleconsultas activas en agenda.' : 'No hay teleconsultas concluidas aún.'}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Presione &quot;Programar / Iniciar Teleconsulta&quot; para elegir un paciente y agendar su cita.
+                </p>
+              </div>
+            ) : (
+              citasFiltradas.map((c) => {
+                const activa = c.id === citaActivaId
+                const colorTriaje = COLOR_TRIAJE[c.triaje_color] || 'bg-emerald-500'
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => setCitaActivaId(c.id)}
+                    className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer space-y-2 ${
+                      activa
+                        ? 'border-blue-500 bg-blue-50/60 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-black text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                        {c.codigo_sala || 'M6'}
+                      </span>
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${colorTriaje}`}>
+                        {c.triaje_nivel || 'Nivel IV'}
+                      </span>
                     </div>
+
                     <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-base font-black text-slate-900">{tc.paciente_nombre}</h3>
-                        <span className="text-xs px-2 py-0.5 rounded bg-slate-100 font-mono text-slate-600">{tc.paciente_cedula}</span>
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        {tc.edad} · Sexo: {tc.sexo} · Historia: <span className="font-mono font-bold text-slate-700">{tc.historia_nro}</span>
+                      <p className="text-sm font-black text-slate-900 truncate">{c.paciente_nombre}</p>
+                      <p className="text-[11px] text-slate-500 font-mono">
+                        V-{c.paciente_cedula} · {c.paciente_historia}
                       </p>
                     </div>
-                  </div>
 
-                  {/* Botones de acción */}
-                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    {/* VIDEO LLAMADA */}
-                    {tc.estado !== 'completada' && (
-                      <button onClick={() => setModalVideo(true)}
-                        className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                        <IconVideo />
-                        Iniciar Videollamada
-                      </button>
-                    )}
-                    {/* RECIPE */}
-                    <button onClick={() => setModalRecipe(true)}
-                      className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                      <IconDocument />
-                      Emitir Récipe F-001
-                    </button>
-                    {tc.estado !== 'completada' && (
-                      <button onClick={concluirTeleconsulta}
-                        className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                        <IconCheckCircle />
-                        Concluir
-                      </button>
-                    )}
-                  </div>
-                </div>
+                    <p className="text-xs text-slate-600 line-clamp-2 italic">&quot;{c.motivo}&quot;</p>
 
-                {/* HUD Signos Vitales */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50/80 p-3 rounded-xl border border-slate-200/70 text-xs">
-                  {[['T.A. Reportada', tc.signos?.ta], ['Frec. Cardíaca', tc.signos?.fc],
-                    ['SpO₂ Oximetría', tc.signos?.spo2], ['Temperatura', tc.signos?.temp]].map(([label, val]) => (
-                    <div key={label}>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">{label}</span>
-                      <span className="font-black text-slate-800 font-mono">{val || 'N/R'}</span>
+                    <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-100">
+                      <span className="inline-flex items-center gap-1 font-bold text-slate-600">
+                        <IconCalendar />
+                        {c.fecha_programada || 'Hoy'} · {c.hora_programada || '--:--'}
+                      </span>
+                      <span className={`font-black uppercase ${
+                        c.estado === 'en_atencion' ? 'text-emerald-600' :
+                        c.estado === 'en_espera' ? 'text-amber-600' : 'text-slate-500'
+                      }`}>
+                        {c.estado === 'en_atencion' ? 'Sala Activa' : c.estado === 'en_espera' ? 'Programada' : 'Concluida'}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </aside>
 
-                <div className="text-xs text-slate-600 bg-amber-50/50 p-2.5 rounded-lg border border-amber-200/60">
-                  <span className="font-bold text-amber-900">Antecedentes:</span> {tc.antecedentes}
-                </div>
+        {/* COLUMNA DERECHA: DETALLE DE PACIENTE, SALA MULTI-RED Y CHAT */}
+        <section className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-sm flex flex-col overflow-hidden">
+          {!citaActiva ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center space-y-3">
+              <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <IconVideo />
               </div>
-
-              {/* Chat Clínico */}
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col" style={{ height: '340px' }}>
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-3 shrink-0">
-                  <div className="flex items-center gap-2 text-xs font-black text-slate-700 uppercase tracking-wider">
-                    <IconChat />
-                    Canal Auditado de Teleconsulta
+              <h3 className="text-base font-black text-slate-900">Seleccione o Programe una Teleconsulta</h3>
+              <p className="text-xs text-slate-500 max-w-md">
+                Elija un paciente de la agenda a la izquierda o cree una nueva teleconsulta dirigida seleccionando un paciente, fecha y hora.
+              </p>
+              <button
+                onClick={abrirModalNueva}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <IconPlus /> Nueva Teleconsulta
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* FICHA DEL PACIENTE + ACCIONES PRINCIPALES */}
+              <div className="p-5 border-b border-slate-200 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-lg font-black text-slate-900">{citaActiva.paciente_nombre}</h2>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-xs font-bold">
+                        V-{citaActiva.paciente_cedula}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-mono text-[11px] font-bold">
+                        {citaActiva.paciente_historia}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {citaActiva.paciente_edad ? `${citaActiva.paciente_edad} años · ` : ''}
+                      Sexo: {citaActiva.paciente_sexo || 'N/E'} · Servicio: <strong className="text-slate-700">{citaActiva.servicio}</strong>
+                    </p>
+                    <div className="flex items-center gap-4 flex-wrap mt-2 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <IconPhone />
+                        {citaActiva.paciente_telefono || 'Sin teléfono'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <IconMail />
+                        {citaActiva.paciente_correo || 'Sin correo'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-bold text-blue-700">
+                        <IconCalendar />
+                        {citaActiva.fecha_programada || 'Hoy'} · {citaActiva.hora_programada || '--:--'}
+                      </span>
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 font-mono">SHA-256 · MPPS DS-7</span>
+
+                  {/* Botones de Acción Clínica */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {citaActiva.estado !== 'concluida' && (
+                      <>
+                        <button
+                          onClick={handleAbrirVideollamada}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-md shadow-blue-600/20 cursor-pointer"
+                        >
+                          <IconVideo />
+                          {citaActiva.estado === 'en_atencion' ? 'Entrar a Sala' : 'Iniciar Videollamada'}
+                        </button>
+                        <button
+                          onClick={() => setModalReceta(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold cursor-pointer"
+                        >
+                          <IconDocument />
+                          Récipe F-001
+                        </button>
+                        <button
+                          onClick={() => setModalConcluir(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <IconCheckCircle />
+                          Concluir SOAP
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-                  {tc.mensajes.map(m => {
-                    const esDoc = m.remitente === 'medico'
-                    return (
-                      <div key={m.id} className={`flex flex-col ${esDoc ? 'items-end' : 'items-start'}`}>
-                        <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mb-1">
-                          <span className="font-bold text-slate-600">{m.nombre}</span>
-                          <span>·</span>
-                          <span className="font-mono">{m.hora}</span>
-                        </div>
-                        <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
-                          esDoc ? 'bg-blue-600 text-white rounded-tr-none shadow-xs' : 'bg-slate-100 text-slate-800 rounded-tl-none border border-slate-200'}`}>
-                          {m.texto}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-                {tc.estado !== 'completada' ? (
-                  <form onSubmit={enviarMensaje} className="flex gap-2 pt-2 border-t border-slate-100 mt-2 shrink-0">
-                    <input type="text" value={nuevoMensaje} onChange={e => setNuevoMensaje(e.target.value)}
-                      placeholder="Escribir indicación médica..."
-                      className="flex-1 px-4 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50" />
-                    <button type="submit" disabled={!nuevoMensaje.trim()}
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
-                      <IconSend />Enviar
+
+                {/* BARRA DE SALA MULTI-RED E INVITACIÓN DIRECTA AL PACIENTE */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        Sala Segura Multi-Red (Wi-Fi / 4G / 5G):
+                      </span>
+                      <span className="font-mono text-xs font-black text-blue-700">{citaActiva.codigo_sala}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 truncate font-mono">{citaActiva.enlace_sala}</p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+                    <button
+                      onClick={copiarInvitacion}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer"
+                    >
+                      <IconLink /> Copiar Enlace
                     </button>
-                  </form>
-                ) : (
-                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 text-center font-medium mt-2 shrink-0">
-                    Teleconsulta concluida. Canal archivado en el expediente clínico.
+                    <button
+                      onClick={abrirWhatsApp}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      <IconPhone /> Enviar WhatsApp
+                    </button>
+                    <button
+                      onClick={abrirCorreo}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      <IconMail /> Enviar Correo
+                    </button>
+                  </div>
+                </div>
+
+                {citaActiva.paciente_alergias && (
+                  <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                    <strong>Alergias / Alertas:</strong> {citaActiva.paciente_alergias}
                   </div>
                 )}
               </div>
 
-              {/* COPILOTO IA + NOTA DE EVOLUCIÓN */}
-              {tc.estado !== 'completada' && (
-                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 space-y-4">
-                  {/* Header Copiloto IA */}
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                    <div>
-                      <h4 className="text-sm font-black text-slate-800 flex items-center gap-2">
-                        <span className="w-7 h-7 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center border border-violet-200 shrink-0">
-                          <IconSparkle />
-                        </span>
-                        Copiloto IA Clínico
-                      </h4>
-                      <p className="text-xs text-slate-500 mt-0.5 ml-9">
-                        Genera automáticamente la nota SOAP a partir de la conversación.
-                      </p>
-                    </div>
-                    {/* Switch de consentimiento */}
-                    <div className="flex items-center gap-2 bg-violet-50 border border-violet-200 rounded-xl px-3 py-2 w-full sm:w-auto">
-                      <span className="text-xs text-violet-700 font-semibold flex-1">
-                        Activar resumen IA
-                      </span>
-                      <button
-                        onClick={() => setConsentimientoIA(v => !v)}
-                        className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
-                          consentimientoIA ? 'bg-violet-600' : 'bg-slate-300'}`}>
-                        <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                          consentimientoIA ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {consentimientoIA && (
-                    <div className="space-y-3">
-                      <button onClick={activarCopilotoIA} disabled={cargandoIA}
-                        className="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-sm font-black transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm">
-                        {cargandoIA ? (
-                          <>
-                            <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                            </svg>
-                            Analizando conversación clínica...
-                          </>
-                        ) : (
-                          <>
-                            <IconSparkle />
-                            Generar Resumen Clínico con IA (Formato SOAP)
-                          </>
-                        )}
-                      </button>
-                      {panelIA && !cargandoIA && resumenIA && (
-                        <div className="bg-violet-50 border border-violet-200 rounded-xl p-3 text-xs text-violet-900 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="font-black text-violet-800 flex items-center gap-1.5">
-                              <IconSparkle />Resumen generado — revisar y validar antes de guardar
-                            </span>
-                            <button onClick={() => setPanelIA(false)} className="text-violet-500 hover:text-violet-700 font-bold cursor-pointer">×</button>
-                          </div>
-                          <div className="text-[10px] text-violet-600 bg-violet-100 border border-violet-200 rounded-lg p-2">
-                            El contenido fue prelleno en el campo de nota de evolución. Revíselo, edítelo y valídelo antes de cerrar la consulta.
-                          </div>
-                        </div>
-                      )}
-                    </div>
+              {/* RESUMEN SOAP SI YA ESTÁ CONCLUIDA */}
+              {citaActiva.estado === 'concluida' && (
+                <div className="mx-5 mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5 text-xs text-emerald-950">
+                  <p className="font-black text-emerald-800 uppercase text-[11px]">
+                    Teleconsulta Concluida · Sincronizada a Historia Clínica Unificada
+                  </p>
+                  {citaActiva.diagnostico_desc && (
+                    <p><strong>Diagnóstico:</strong> {citaActiva.diagnostico_desc} ({citaActiva.diagnostico_cie10 || 'CIE-10'})</p>
                   )}
-
-                  {/* Nota de evolución */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 block">
-                      Nota de Evolución / Conducta Médica:
-                    </label>
-                    <textarea rows={5} value={notaEvolucion} onChange={e => setNotaEvolucion(e.target.value)}
-                      placeholder="Describa la conducta acordada, plan terapéutico y fecha de control... (o active el Copiloto IA para generar automáticamente)"
-                      className="w-full text-xs p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50 font-mono leading-relaxed resize-none" />
-                  </div>
+                  {citaActiva.soap_subjetivo && <p><strong>S:</strong> {citaActiva.soap_subjetivo}</p>}
+                  {citaActiva.soap_objetivo && <p><strong>O:</strong> {citaActiva.soap_objetivo}</p>}
+                  {citaActiva.soap_analisis && <p><strong>A:</strong> {citaActiva.soap_analisis}</p>}
+                  {citaActiva.soap_plan && <p><strong>P:</strong> {citaActiva.soap_plan}</p>}
                 </div>
               )}
+
+              {/* CANAL AUDITADO DE MENSAJERÍA (POSTGRESQL) */}
+              <div className="flex-1 p-5 flex flex-col justify-between min-h-[300px] bg-slate-50/40">
+                <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                      Canal Auditado de Teleconsulta (PostgreSQL)
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">Motivo: {citaActiva.motivo}</span>
+                  </div>
+
+                  {mensajes.length === 0 ? (
+                    <p className="py-10 text-center text-xs text-slate-400">
+                      Aún no hay mensajes en este canal. Inicie la conversación o abra la videollamada multi-red.
+                    </p>
+                  ) : (
+                    mensajes.map((m) => {
+                      const esMedico = m.remitente_tipo === 'medico'
+                      return (
+                        <div key={m.id} className={`flex flex-col ${esMedico ? 'items-end' : 'items-start'}`}>
+                          <span className="text-[10px] text-slate-400 mb-0.5 px-1 font-medium">
+                            {m.nombre_remitente} · {new Date(m.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                          <div className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-sm ${
+                            esMedico
+                              ? 'bg-blue-600 text-white rounded-br-sm'
+                              : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'
+                          }`}>
+                            {m.texto}
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+
+                {citaActiva.estado !== 'concluida' && (
+                  <form onSubmit={handleEnviarMensaje} className="mt-4 flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={mensajeTexto}
+                      onChange={(e) => setMensajeTexto(e.target.value)}
+                      placeholder="Escriba indicaciones o mensajes auditados al paciente..."
+                      className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={enviandoMsg || !mensajeTexto.trim()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <IconSend /> Enviar
+                    </button>
+                  </form>
+                )}
+              </div>
             </>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* ── MODAL RECIPE (Portal) ────────────────────────────── */}
-      {modalRecipe && tc && createPortal(
-        <Formato001Modal
-          paciente={{
-            id: 999, nombres: tc.paciente_nombre.split(' ')[0],
-            apellidos: tc.paciente_nombre.split(' ').slice(1).join(' '),
-            cedula: tc.paciente_cedula, historia_numero: tc.historia_nro,
-            edad: tc.edad, sexo: tc.sexo
-          }}
-          modo="nuevo"
-          alCerrar={() => setModalRecipe(false)}
-          alGuardar={() => { setModalRecipe(false); toast('Récipe Formato 001 emitido y anexado al expediente.') }}
+      {/* ── MODAL: PROGRAMAR O INICIAR TELECONSULTA CON PACIENTE ESPECÍFICO ── */}
+      {modalNueva && createPortal(
+        <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+            <div className="bg-[#091528] text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-wider text-blue-300 font-bold">Módulo M6 · Agenda Multi-Red</p>
+                <h3 className="text-base font-black">Programar o Iniciar Teleconsulta</h3>
+              </div>
+              <button onClick={() => setModalNueva(false)} className="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">×</button>
+            </div>
+
+            <form onSubmit={handleCrearTeleconsulta} className="p-6 space-y-5">
+              {errorNueva && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-bold">
+                  {errorNueva}
+                </div>
+              )}
+
+              {/* Paso 1: Elegir Paciente */}
+              <div className="space-y-2">
+                <label className="block text-xs font-black text-slate-800 uppercase tracking-wider">
+                  1. Seleccionar Paciente *
+                </label>
+                <input
+                  type="text"
+                  value={busquedaPac}
+                  onChange={(e) => setBusquedaPac(e.target.value)}
+                  placeholder="Buscar por nombre, apellido, cédula o número de historia..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                />
+
+                {pacienteElegido ? (
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-300 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-black text-blue-950">
+                        {pacienteElegido.nombre_completo || `${pacienteElegido.nombre} ${pacienteElegido.apellido}`}
+                      </p>
+                      <p className="text-[11px] font-mono text-blue-700">
+                        V-{pacienteElegido.cedula} · {pacienteElegido.numero_historia} · Tel: {pacienteElegido.telefono_principal || 'N/R'} · {pacienteElegido.correo || 'Sin correo'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPacienteElegido(null)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-blue-300 text-[11px] font-bold text-blue-700 cursor-pointer"
+                    >
+                      Cambiar
+                    </button>
+                  </div>
+                ) : (
+                  <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+                    {pacientesFiltradosModal.slice(0, 12).map((p) => (
+                      <button
+                        key={p.id || p.cedula}
+                        type="button"
+                        onClick={() => setPacienteElegido(p)}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">
+                            {p.nombre_completo || `${p.nombre} ${p.apellido}`}
+                          </p>
+                          <p className="text-[10px] font-mono text-slate-500">
+                            V-{p.cedula} · {p.numero_historia}
+                          </p>
+                        </div>
+                        <span className="text-[10px] text-slate-500 font-mono">
+                          {p.telefono_principal || 'Sin tlf'}
+                        </span>
+                      </button>
+                    ))}
+                    {pacientesFiltradosModal.length === 0 && (
+                      <p className="p-3 text-center text-xs text-slate-400">No se encontraron pacientes con ese criterio.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Paso 2: Modalidad, Fecha, Hora y Servicio */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Modalidad *</label>
+                  <select
+                    value={formNueva.modalidad}
+                    onChange={(e) => setFormNueva((f) => ({ ...f, modalidad: e.target.value }))}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                  >
+                    <option value="programada">Programar Cita (Fecha y Hora)</option>
+                    <option value="inmediata">Iniciar Videollamada Ahora Mismo</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Servicio / Especialidad *</label>
+                  <select
+                    value={formNueva.servicio}
+                    onChange={(e) => setFormNueva((f) => ({ ...f, servicio: e.target.value }))}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                  >
+                    {ESPECIALIDADES_INSTITUTO.map((esp) => (
+                      <option key={esp} value={esp}>{esp}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Fecha *</label>
+                  <input
+                    type="date"
+                    required
+                    value={formNueva.fecha_programada}
+                    onChange={(e) => setFormNueva((f) => ({ ...f, fecha_programada: e.target.value }))}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Hora *</label>
+                  <input
+                    type="time"
+                    required
+                    value={formNueva.hora_programada}
+                    onChange={(e) => setFormNueva((f) => ({ ...f, hora_programada: e.target.value }))}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono text-slate-900"
+                  />
+                </div>
+              </div>
+
+              {/* Paso 3: Motivo */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Motivo Clínico de la Teleconsulta *</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={formNueva.motivo}
+                  onChange={(e) => setFormNueva((f) => ({ ...f, motivo: e.target.value }))}
+                  placeholder="Ej: Control tensional post-tratamiento, revisión de resultados de laboratorio..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setModalNueva(false)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={creandoCita}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-black shadow-md cursor-pointer"
+                >
+                  <IconVideo />
+                  {creandoCita
+                    ? 'Generando sala...'
+                    : formNueva.modalidad === 'inmediata'
+                      ? 'Crear Sala e Iniciar Video'
+                      : 'Programar Teleconsulta'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ── MODAL: CONCLUIR TELECONSULTA CON SOAP + CIE-10 ── */}
+      {modalConcluir && citaActiva && createPortal(
+        <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto">
+            <div className="bg-emerald-700 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-200 font-bold">Cierre Clínico Auditado</p>
+                <h3 className="text-base font-black">Concluir Teleconsulta · {citaActiva.paciente_nombre}</h3>
+              </div>
+              <button onClick={() => setModalConcluir(false)} className="text-emerald-200 hover:text-white text-xl font-bold cursor-pointer">×</button>
+            </div>
+            <form onSubmit={handleConcluirConsulta} className="p-6 space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Código CIE-10</label>
+                  <input
+                    type="text"
+                    value={formCierre.diagnostico_cie10}
+                    onChange={(e) => setFormCierre((f) => ({ ...f, diagnostico_cie10: e.target.value }))}
+                    placeholder="Ej: I10"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Diagnóstico Clínico</label>
+                  <input
+                    type="text"
+                    required
+                    value={formCierre.diagnostico_desc}
+                    onChange={(e) => setFormCierre((f) => ({ ...f, diagnostico_desc: e.target.value }))}
+                    placeholder="Ej: Hipertensión Arterial Primaria Controlada"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">S (Subjetivo)</label>
+                <textarea rows={2} value={formCierre.soap_subjetivo} onChange={(e) => setFormCierre((f) => ({ ...f, soap_subjetivo: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">O (Objetivo)</label>
+                <textarea rows={2} value={formCierre.soap_objetivo} onChange={(e) => setFormCierre((f) => ({ ...f, soap_objetivo: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">A (Análisis)</label>
+                <textarea rows={2} value={formCierre.soap_analisis} onChange={(e) => setFormCierre((f) => ({ ...f, soap_analisis: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">P (Plan Terapéutico)</label>
+                <textarea rows={2} value={formCierre.soap_plan} onChange={(e) => setFormCierre((f) => ({ ...f, soap_plan: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              </div>
+              <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 font-medium">
+                Al concluir, esta nota SOAP se guardará automáticamente como Nota de Evolución en la Historia Clínica Unificada (visible en Admisión) y alimentará el Dashboard de Morbilidad.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setModalConcluir(false)} className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">Cancelar</button>
+                <button type="submit" disabled={concluyendo} className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer">
+                  {concluyendo ? 'Guardando...' : 'Guardar y Concluir'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ── MODAL DE VIDEOLLAMADA MULTI-RED (JITSI + MEDIBOT IA) ── */}
+      {modalVideo && citaActiva && createPortal(
+        <VideoLlamadaClinicaModal
+          paciente={citaActiva}
+          medico={{ nombre: `Dr/a. ${usuario?.nombre || ''} ${usuario?.apellido || ''}`.trim() }}
+          rol="medico"
+          codigoSala={citaActiva.codigo_sala}
+          enlaceSala={citaActiva.enlace_sala}
+          alCerrar={alFinalizarVideo}
         />,
         document.body
       )}
 
-      {/* ── MODAL VIDEO LLAMADA (Portal) ─────────────────────── */}
-      {modalVideo && tc && createPortal(
-        <VideoLlamadaClinicaModal
-          paciente={tc}
-          medico={{ nombre: usuario?.nombre_completo || 'Dr. Médico de Guardia', nombre_completo: usuario?.nombre_completo }}
-          rol="medico"
-          alCerrar={alFinalizarVideo}
-        />,
-        document.body
+      {/* ── MODAL RÉCIPE F-001 ── */}
+      {modalReceta && citaActiva && (
+        <Formato001Modal
+          abierto={modalReceta}
+          cerrar={() => setModalReceta(false)}
+          paciente={{
+            nombre_completo: citaActiva.paciente_nombre,
+            cedula: citaActiva.paciente_cedula,
+            numero_historia: citaActiva.paciente_historia,
+          }}
+        />
       )}
     </div>
   )

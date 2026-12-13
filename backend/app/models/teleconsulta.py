@@ -10,7 +10,7 @@ Instituto Municipal de Salud Ana Francisca Pérez de León.
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
-    Column, Integer, String, Text, Boolean, DateTime,
+    Column, Integer, String, Text, Boolean, Date, DateTime,
     ForeignKey
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -35,8 +35,15 @@ class CitaTeleconsulta(Base):
     estado          = Column(String(30), default="en_espera", nullable=False)
     # Estados: en_espera | en_atencion | concluida | cancelada
     motivo          = Column(Text, nullable=False)
+    servicio        = Column(String(100), default="Medicina General", nullable=True)
+    modalidad       = Column(String(20), default="programada", nullable=True)   # programada | inmediata
+    fecha_programada = Column(Date, nullable=True)
+    hora_programada = Column(String(10), nullable=True)
+    codigo_sala     = Column(String(80), nullable=True, index=True)
     triaje_color    = Column(String(30),  nullable=True)   # Verde, Amarillo, Naranja, Rojo, Negro
     triaje_nivel    = Column(String(10),  nullable=True)   # Nivel I … V
+    diagnostico_cie10 = Column(String(20), nullable=True)
+    diagnostico_desc  = Column(String(255), nullable=True)
 
     # Tiempos
     fecha_solicitud = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

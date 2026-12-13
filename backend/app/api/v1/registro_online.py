@@ -191,6 +191,7 @@ def registrar_paciente_online(
             municipio="Sucre",
             estado_residencia="Miranda",
             telefono_principal=nuevo_usuario.telefono,
+            correo=email_norm,
             usuario_id=nuevo_usuario.id,
             activo=True,
             estado_verificacion="pendiente_verificacion",

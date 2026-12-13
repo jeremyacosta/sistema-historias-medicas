@@ -55,16 +55,23 @@ export default function VideoLlamadaClinicaModal({
   paciente,
   medico,
   rol = 'medico', // 'medico' | 'paciente'
+  codigoSala = null,
+  enlaceSala = null,
   alCerrar
 }) {
   const videoLocalRef = useRef(null)
   const recognitionRef = useRef(null)
 
+  const salaEfectiva = codigoSala || paciente?.codigo_sala || `IMSAPPL-TC-${Date.now().toString(36).toUpperCase()}`
+  const urlSalaExterna = enlaceSala || paciente?.enlace_sala || `https://meet.jit.si/${salaEfectiva}`
+
+  const [modoVideo, setModoVideo] = useState('jitsi') // 'jitsi' (multi-red) | 'local' (respaldo offline)
+  const [enlaceCopiado, setEnlaceCopiado] = useState(false)
   const [stream, setStream] = useState(null)
   const [micActivo, setMicActivo] = useState(true)
   const [camaraActiva, setCamaraActiva] = useState(true)
   const [duracion, setDuracion] = useState(0)
-  const [estadoLlamada, setEstadoLlamada] = useState('conectando') // conectando | activa | finalizada
+  const [estadoLlamada, setEstadoLlamada] = useState('activa') // conectando | activa | finalizada
   const [errorMsg, setErrorMsg] = useState(null)
 
   // ── Estados del Robot IA Asistente y Reconocimiento de Voz ──
@@ -87,10 +94,18 @@ export default function VideoLlamadaClinicaModal({
     ? (paciente?.paciente_nombre || 'Jeremy Acosta')
     : (medico?.nombre || 'Dr. Héctor Morales')
 
-  // ── 1. Activar cámara y micrófono local ───────────────────
+  // ── 1. Activar cámara local SOLO si el usuario selecciona modo respaldo offline ──
   useEffect(() => {
-    let mediaStream = null
+    if (modoVideo !== 'local') {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop())
+        setStream(null)
+      }
+      setEstadoLlamada('activa')
+      return
+    }
 
+    let mediaStream = null
     const activarCamara = async () => {
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
@@ -98,7 +113,7 @@ export default function VideoLlamadaClinicaModal({
         if (videoLocalRef.current) {
           videoLocalRef.current.srcObject = mediaStream
         }
-        setTimeout(() => setEstadoLlamada('activa'), 1200)
+        setEstadoLlamada('activa')
       } catch {
         setErrorMsg('Permiso de cámara/micrófono denegado. Se activará en modo audio-clínico.')
         setEstadoLlamada('activa')
@@ -110,7 +125,15 @@ export default function VideoLlamadaClinicaModal({
     return () => {
       if (mediaStream) mediaStream.getTracks().forEach(t => t.stop())
     }
-  }, [])
+  }, [modoVideo])
+
+  const jitsiEmbedUrl = `${urlSalaExterna}#userInfo.displayName="${encodeURIComponent(miNombre)}"&config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=false&interfaceConfig.SHOW_JITSI_WATERMARK=false&interfaceConfig.SHOW_BRAND_WATERMARK=false`
+
+  const copiarEnlaceSala = () => {
+    navigator.clipboard?.writeText(urlSalaExterna)
+    setEnlaceCopiado(true)
+    setTimeout(() => setEnlaceCopiado(false), 3000)
+  }
 
   // ── 2. Cronómetro de la sesión ────────────────────────────
   useEffect(() => {
@@ -282,33 +305,70 @@ export default function VideoLlamadaClinicaModal({
   }
 
   const cerrarDefinitivo = () => {
-    alCerrar({ duracion: formatDuracion(duracion), resumen: resumenSOAPGenerado })
+    alCerrar({ duracion: formatDuracion(duracion), duracionSegundos: duracion, resumen: resumenSOAPGenerado })
   }
 
   return (
     <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/90 backdrop-blur-md p-2 sm:p-4 animate-fadeIn">
-      <div className="relative w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl bg-slate-950 border border-slate-800 flex flex-col"
-           style={{ minHeight: '560px', maxHeight: '90vh' }}>
+      <div className="relative w-full max-w-6xl rounded-3xl overflow-hidden shadow-2xl bg-slate-950 border border-slate-800 flex flex-col"
+           style={{ minHeight: '600px', maxHeight: '92vh' }}>
 
         {/* ── BARRA SUPERIOR HUD ──────────────────────────────── */}
-        <div className="relative z-20 flex items-center justify-between px-5 py-3.5 bg-slate-900/90 border-b border-slate-800/80 backdrop-blur-md">
-          {/* Identidad */}
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-5 py-3 bg-slate-900/95 border-b border-slate-800/80 backdrop-blur-md">
+          {/* Identidad y Sala */}
           <div className="flex items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
             <div>
-              <span className="text-[11px] font-black text-white uppercase tracking-wider block">
-                Teleasistencia Digital · MPPS DS-7
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-black text-white uppercase tracking-wider">
+                  Teleasistencia Digital · MPPS DS-7
+                </span>
+                <span className="px-2 py-0.5 rounded bg-blue-500/20 border border-blue-400/40 text-blue-200 font-mono text-[10px] font-bold">
+                  Sala: {salaEfectiva}
+                </span>
+              </div>
               <span className="text-[10px] text-slate-400">
-                Instituto Municipal de Salud Ana Francisca Pérez de León
+                {rol === 'medico' ? `Paciente: ${nombre_remoto}` : `Médico: ${nombre_remoto}`} · Instituto Municipal de Salud Ana Francisca Pérez de León
               </span>
             </div>
           </div>
 
-          {/* Badges de Seguridad y Robot IA */}
-          <div className="flex items-center gap-2">
+          {/* Controles de Modo Red, Enlace y MediBot IA */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Selector Multi-Red vs Respaldo Local */}
+            <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
+              <button
+                type="button"
+                onClick={() => setModoVideo('jitsi')}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
+                  modoVideo === 'jitsi' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Internet Multi-Red
+              </button>
+              <button
+                type="button"
+                onClick={() => setModoVideo('local')}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
+                  modoVideo === 'local' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Cámara Local
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={copiarEnlaceSala}
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 transition-all cursor-pointer"
+              title="Copiar enlace directo de la sala para compartir con el paciente"
+            >
+              {enlaceCopiado ? 'Enlace Copiado' : 'Copiar Enlace'}
+            </button>
+
             {robotActivo && (
               <button
+                type="button"
                 onClick={() => setPanelIABot(v => !v)}
                 className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black transition-all cursor-pointer shadow-sm ${
                   escuchandoVoz
@@ -318,16 +378,16 @@ export default function VideoLlamadaClinicaModal({
                 title="MediBot escuchando micrófono en vivo"
               >
                 <IconRobot />
-                <span>{escuchandoVoz ? '🤖 MediBot Escuchando tu Voz' : '🤖 MediBot IA'}</span>
+                <span>{escuchandoVoz ? 'MediBot Escuchando' : 'MediBot IA'}</span>
               </button>
             )}
 
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-950/60 border border-emerald-700/50 rounded-full text-[10px] text-emerald-400 font-bold">
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-emerald-950/60 border border-emerald-700/50 rounded-full text-[10px] text-emerald-400 font-bold">
               <IconShield />
               <span>WebRTC Cifrado</span>
             </div>
 
-            <div className="px-3 py-1 bg-slate-800 border border-slate-700 rounded-full text-xs font-black font-mono text-emerald-400">
+            <div className="px-3 py-1 bg-slate-800 border border-slate-700 rounded-full text-xs font-black font-mono text-emerald-400 tabular-nums">
               {formatDuracion(duracion)}
             </div>
           </div>
@@ -336,10 +396,31 @@ export default function VideoLlamadaClinicaModal({
         {/* ── CUERPO PRINCIPAL: VIDEO + PANEL IA LATERAL ────── */}
         <div className="relative flex-1 flex flex-col md:flex-row overflow-hidden bg-slate-950">
 
-          {/* ÁREA DE VIDEO (FEED REMOTO + PiP) */}
-          <div className="relative flex-1 flex items-center justify-center p-4 bg-radial from-slate-900 to-slate-950">
-
-            {/* Pantalla central del interlocutor remoto */}
+          {/* ÁREA DE VIDEO: SALA JITSI MULTI-RED O CÁMARA LOCAL */}
+          <div className="relative flex-1 flex items-center justify-center bg-slate-950 min-h-[380px]">
+            {modoVideo === 'jitsi' ? (
+              <div className="w-full h-full flex flex-col">
+                <iframe
+                  title={`Sala Teleconsulta ${salaEfectiva}`}
+                  src={jitsiEmbedUrl}
+                  allow="camera; microphone; fullscreen; display-capture; autoplay"
+                  className="w-full flex-1 border-0 min-h-[420px]"
+                />
+                <div className="px-4 py-1.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
+                  <span>Conectado por red segura WebRTC DTLS/SRTP (compatible Wi-Fi y 4G/5G).</span>
+                  <a
+                    href={urlSalaExterna}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-blue-400 hover:text-blue-300 font-bold underline"
+                  >
+                    Abrir en pestaña completa
+                  </a>
+                </div>
+              </div>
+            ) : (
+            <div className="relative w-full h-full flex items-center justify-center p-4 bg-radial from-slate-900 to-slate-950">
+            {/* Pantalla central del interlocutor remoto (Modo Local) */}
             <div className="flex flex-col items-center justify-center gap-3 text-center">
               <div className="relative">
                 <div className="w-28 h-28 rounded-full bg-gradient-to-br from-blue-600 via-indigo-700 to-emerald-800 flex items-center justify-center text-4xl font-black text-white border-4 border-blue-500/50 shadow-2xl">
@@ -407,6 +488,8 @@ export default function VideoLlamadaClinicaModal({
                   {vozEnVivoTexto ? `"${vozEnVivoTexto}"` : '"Habla por tu micrófono... MediBot transcribirá tus palabras en vivo"'}
                 </p>
               </div>
+            )}
+            </div>
             )}
           </div>
 
