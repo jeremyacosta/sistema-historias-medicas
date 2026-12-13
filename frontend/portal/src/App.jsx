@@ -29,6 +29,7 @@ import RegistroMorbilidadPage from './modules/medico/RegistroMorbilidadPage'
 import AdminDashboard        from './modules/admin/AdminDashboard'
 import GestionUsuariosPage   from './modules/admin/GestionUsuariosPage'
 import AuditoriaPage         from './modules/admin/AuditoriaPage'
+import ActividadPacientesPage from './modules/shared/ActividadPacientesPage'
 // ── Módulo Paciente ───────────────────────────────────────────
 import PacienteDashboard     from './modules/paciente/PacienteDashboard'
 import TeleconsultaPage      from './modules/paciente/TeleconsultaPage'
@@ -186,6 +187,7 @@ export default function App() {
               >
                 <Route index element={<RegistroMorbilidadPage />} />
               </Route>
+              <Route path="/admision/actividad" element={<ActividadPacientesPage />} />
             </Route>
           </Route>
 
@@ -196,6 +198,7 @@ export default function App() {
           <Route element={<ProtectedRoute rol="admin" />}>
             <Route element={<AdminLayout />}>
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
+              <Route path="/admin/actividad" element={<ActividadPacientesPage />} />
               <Route path="/admin/usuarios"  element={<GestionUsuariosPage />} />
               <Route path="/admin/auditoria" element={<AuditoriaPage />} />
             </Route>

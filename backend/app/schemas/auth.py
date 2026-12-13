@@ -74,6 +74,9 @@ class UsuarioPublico(BaseModel):
     debe_cambiar_pass: bool = False
     telefono_verificado: bool = False
     email_verificado: bool = False
+    especialidad:   str | None = None
+    mpps_numero:    str | None = None
+    colegio_medico: str | None = None
 
     model_config = {"from_attributes": True}
 

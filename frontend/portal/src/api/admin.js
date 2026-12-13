@@ -220,3 +220,8 @@ export const listarAuditoriaAdmin = async (params = {}) => {
     throw err
   }
 }
+
+export const obtenerActividadPacientes = async (dias = 30) => {
+  const res = await apiClient.get('/admin/actividad-pacientes', { params: { dias } })
+  return getData(res)
+}

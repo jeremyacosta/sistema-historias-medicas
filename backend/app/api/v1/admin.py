@@ -64,6 +64,9 @@ class UsuarioOut(BaseModel):
     rol: str
     correo: Optional[str] = None
     telefono: Optional[str] = None
+    especialidad: Optional[str] = None
+    mpps_numero: Optional[str] = None
+    colegio_medico: Optional[str] = None
     estado: str
     creado_en: Optional[datetime] = None
     ultimo_acceso: Optional[datetime] = None
@@ -80,6 +83,8 @@ class UsuarioCreate(BaseModel):
     correo: Optional[str] = None
     telefono: Optional[str] = None
     especialidad: Optional[str] = None
+    mpps_numero: Optional[str] = None
+    colegio_medico: Optional[str] = None
 
 
 class UsuarioUpdate(BaseModel):
@@ -89,6 +94,9 @@ class UsuarioUpdate(BaseModel):
     correo: Optional[str] = None
     telefono: Optional[str] = None
     rol: Optional[str] = None
+    especialidad: Optional[str] = None
+    mpps_numero: Optional[str] = None
+    colegio_medico: Optional[str] = None
 
 
 class EstadoUpdate(BaseModel):
@@ -116,6 +124,9 @@ def _serializar_usuario(u: Usuario) -> dict:
         "rol": rol_nombre,
         "correo": u.email,
         "telefono": u.telefono,
+        "especialidad": u.especialidad,
+        "mpps_numero": u.mpps_numero,
+        "colegio_medico": u.colegio_medico,
         "estado": estado,
         "creado_en": u.creado_en,
         "ultimo_acceso": u.ultimo_acceso,
@@ -173,6 +184,9 @@ def crear_usuario(
         rol_id=rol_obj.id,
         email=datos.correo.strip() if datos.correo else None,
         telefono=datos.telefono.strip() if datos.telefono else None,
+        especialidad=datos.especialidad.strip() if datos.especialidad else None,
+        mpps_numero=datos.mpps_numero.strip() if datos.mpps_numero else None,
+        colegio_medico=datos.colegio_medico.strip() if datos.colegio_medico else None,
         password_hash=hash_password("Test1234!"),
         activo=True,
         debe_cambiar_pass=True,
@@ -233,6 +247,12 @@ def actualizar_usuario(
         rol_obj = db.query(Rol).filter(Rol.nombre == datos.rol.lower().strip()).first()
         if rol_obj:
             usuario.rol_id = rol_obj.id
+    if datos.especialidad is not None:
+        usuario.especialidad = datos.especialidad.strip() or None
+    if datos.mpps_numero is not None:
+        usuario.mpps_numero = datos.mpps_numero.strip() or None
+    if datos.colegio_medico is not None:
+        usuario.colegio_medico = datos.colegio_medico.strip() or None
 
     _registrar_auditoria_admin(
         db, current_user, request,
@@ -518,4 +538,177 @@ def listar_auditoria(
         "status": "success",
         "data": items,
         "message": f"{len(items)} eventos de auditoría recuperados.",
+    }
+
+
+# ── Endpoint Analítico: Control y Actividad de Pacientes (Admin & Admisión) ──
+
+@router.get(
+    "/actividad-pacientes",
+    response_model=dict,
+    summary="Analítica de actividad de pacientes por servicio, triaje y evolución diaria",
+)
+def actividad_pacientes_dashboard(
+    dias: int = Query(30, ge=1, le=3650),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_roles("admin", "admision")),
+):
+    from datetime import date, timedelta
+    from collections import Counter
+    from app.models.paciente import Paciente
+    from app.models.piloto import CitaConsulta, NotaEvolucion, OrdenParaclinica
+    from app.models.morbilidad import ActividadMorbilidad
+    from app.models.historia import HistoriaEmergencia051
+    from app.models.teleconsulta import CitaTeleconsulta
+
+    fecha_limite = datetime.now(timezone.utc) - timedelta(days=dias)
+    fecha_limite_date = date.today() - timedelta(days=dias)
+
+    total_pacientes = db.query(Paciente).filter(Paciente.activo == True).count()
+    citas = db.query(CitaConsulta).filter(CitaConsulta.fecha_cita >= fecha_limite_date).all()
+    morbilidades = db.query(ActividadMorbilidad).filter(ActividadMorbilidad.fecha_actividad >= fecha_limite_date).all()
+    notas = db.query(NotaEvolucion).filter(NotaEvolucion.activo == True, NotaEvolucion.fecha_nota >= fecha_limite_date).all()
+    emergencias = db.query(HistoriaEmergencia051).filter(HistoriaEmergencia051.activo == True, HistoriaEmergencia051.fecha_atencion >= fecha_limite).all()
+    recetas = db.query(RecetaMedica001).filter(RecetaMedica001.activo == True, RecetaMedica001.fecha_emision >= fecha_limite_date).all()
+    ordenes = db.query(OrdenParaclinica).filter(OrdenParaclinica.creado_en >= fecha_limite).all()
+    teleconsultas = db.query(CitaTeleconsulta).filter(CitaTeleconsulta.activo == True, CitaTeleconsulta.fecha_solicitud >= fecha_limite).all()
+
+    # Conteo por Servicio / Especialidad (unificando citas, morbilidad, notas y órdenes)
+    servicios_counter = Counter()
+    pacientes_por_servicio: dict[str, set] = {}
+
+    def _sumar_servicio(nombre_serv: str, cedula: str):
+        srv = (nombre_serv or "Consulta Externa").strip()
+        servicios_counter[srv] += 1
+        pacientes_por_servicio.setdefault(srv, set()).add(cedula or "N/D")
+
+    for c in citas:
+        _sumar_servicio(c.servicio, c.cedula_paciente)
+    for m in morbilidades:
+        _sumar_servicio(m.servicio, m.cedula_paciente)
+    for n in notas:
+        _sumar_servicio(n.servicio, n.cedula_paciente)
+    for o in ordenes:
+        _sumar_servicio(o.servicio, o.cedula_paciente)
+    for e in emergencias:
+        _sumar_servicio("Emergencia Adultos", e.cedula_paciente)
+
+    total_flujos = sum(servicios_counter.values()) or 1
+    por_servicio = [
+        {
+            "servicio": srv,
+            "atenciones": cnt,
+            "pacientes_unicos": len(pacientes_por_servicio.get(srv, set())),
+            "porcentaje": round((cnt / total_flujos) * 100, 1),
+        }
+        for srv, cnt in servicios_counter.most_common()
+    ]
+
+    # Distribución Triaje Manchester (desde citas)
+    triaje_counter = Counter({"I": 0, "II": 0, "III": 0, "IV": 0, "V": 0})
+    estado_cita_counter = Counter({"En Espera": 0, "En Consulta": 0, "Atendido": 0, "Cancelada": 0})
+    for c in citas:
+        if c.triaje in triaje_counter:
+            triaje_counter[c.triaje] += 1
+        if c.estado in estado_cita_counter:
+            estado_cita_counter[c.estado] += 1
+
+    # Evolución diaria (últimos 7 días)
+    hoy = date.today()
+    diario_map = {(hoy - timedelta(days=i)).isoformat(): 0 for i in range(6, -1, -1)}
+    for c in citas:
+        k = c.fecha_cita.isoformat() if c.fecha_cita else ""
+        if k in diario_map:
+            diario_map[k] += 1
+    for m in morbilidades:
+        k = m.fecha_actividad.isoformat() if m.fecha_actividad else ""
+        if k in diario_map:
+            diario_map[k] += 1
+    for n in notas:
+        k = n.fecha_nota.isoformat() if n.fecha_nota else ""
+        if k in diario_map:
+            diario_map[k] += 1
+    for e in emergencias:
+        k = e.fecha_atencion.date().isoformat() if e.fecha_atencion else ""
+        if k in diario_map:
+            diario_map[k] += 1
+
+    evolucion_diaria = [
+        {"fecha": k[5:], "fecha_completa": k, "total": v}
+        for k, v in diario_map.items()
+    ]
+
+    # Actividad reciente combinada (top 20)
+    recientes = []
+    for c in citas:
+        recientes.append({
+            "tipo": "Cita Asignada",
+            "paciente": c.nombre_paciente,
+            "cedula": c.cedula_paciente,
+            "servicio": c.servicio,
+            "responsable": c.medico_asignado or "Admisión",
+            "estado": c.estado,
+            "fecha": c.fecha_cita.strftime("%d/%m/%Y") if c.fecha_cita else "",
+            "sort_key": str(c.creado_en or c.fecha_cita),
+        })
+    for n in notas:
+        recientes.append({
+            "tipo": "Nota Evolución SOAP",
+            "paciente": n.nombre_paciente,
+            "cedula": n.cedula_paciente,
+            "servicio": n.servicio,
+            "responsable": n.medico_nombre,
+            "estado": n.folio,
+            "fecha": n.fecha_nota.strftime("%d/%m/%Y") if n.fecha_nota else "",
+            "sort_key": str(n.creado_en or n.fecha_nota),
+        })
+    for m in morbilidades:
+        recientes.append({
+            "tipo": "Morbilidad EPI-12",
+            "paciente": m.nombre_paciente,
+            "cedula": m.cedula_paciente,
+            "servicio": m.servicio,
+            "responsable": m.medico_nombre or "Médico",
+            "estado": m.diagnostico_cie10 or "Registrado",
+            "fecha": m.fecha_actividad.strftime("%d/%m/%Y") if m.fecha_actividad else "",
+            "sort_key": str(m.registrado_en or m.fecha_actividad),
+        })
+    for r in recetas:
+        recientes.append({
+            "tipo": "Récipe F-001",
+            "paciente": r.nombre_paciente,
+            "cedula": r.cedula_paciente,
+            "servicio": "Prescripción Médica",
+            "responsable": r.medico_nombre,
+            "estado": r.folio,
+            "fecha": r.fecha_emision.strftime("%d/%m/%Y") if r.fecha_emision else "",
+            "sort_key": str(r.created_at or r.fecha_emision),
+        })
+
+    recientes.sort(key=lambda x: x["sort_key"], reverse=True)
+    for item in recientes:
+        item.pop("sort_key", None)
+
+    return {
+        "status": "success",
+        "data": {
+            "periodo_dias": dias,
+            "kpis": {
+                "total_pacientes": total_pacientes,
+                "total_citas": len(citas),
+                "total_morbilidad": len(morbilidades),
+                "total_emergencias_051": len(emergencias),
+                "total_notas_soap": len(notas),
+                "total_recetas": len(recetas),
+                "total_paraclinicos": len(ordenes),
+                "total_teleconsultas": len(teleconsultas),
+                "total_actividad": len(citas) + len(morbilidades) + len(emergencias) + len(notas) + len(ordenes),
+            },
+            "por_servicio": por_servicio,
+            "por_triaje": [{"nivel": k, "cantidad": v} for k, v in triaje_counter.items()],
+            "por_estado_cita": [{"estado": k, "cantidad": v} for k, v in estado_cita_counter.items()],
+            "evolucion_diaria": evolucion_diaria,
+            "actividad_reciente": recientes[:20],
+        },
+        "message": "Analítica de actividad de pacientes generada con éxito.",
     }

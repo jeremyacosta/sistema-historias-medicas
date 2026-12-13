@@ -260,6 +260,9 @@ async def get_me(
         debe_cambiar_pass=current_user.debe_cambiar_pass,
         telefono_verificado=current_user.telefono_verificado,
         email_verificado=current_user.email_verificado,
+        especialidad=current_user.especialidad,
+        mpps_numero=current_user.mpps_numero,
+        colegio_medico=current_user.colegio_medico,
     )
     return APIResponse.success(
         data={

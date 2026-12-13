@@ -81,6 +81,11 @@ class Usuario(Base):
     telefono_verificado      = Column(Boolean, default=False, nullable=False)
     email_verificado         = Column(Boolean, default=False, nullable=False)
 
+    # Credenciales Profesionales del Personal Médico
+    especialidad             = Column(String(120), nullable=True)
+    mpps_numero              = Column(String(50), nullable=True)
+    colegio_medico           = Column(String(50), nullable=True)
+
     # Relaciones
     rol             = relationship("Rol", back_populates="usuarios")
     sesiones        = relationship("SesionActiva", back_populates="usuario",

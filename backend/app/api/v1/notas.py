@@ -65,9 +65,9 @@ def _serializar_nota(n: NotaEvolucion) -> dict:
 async def listar_notas(
     cedula: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_roles("medico")),
+    current_user: Usuario = Depends(require_roles("medico", "admision", "admin")),
 ):
-    """Lista las notas de evolución SOAP (acceso exclusivo médico)."""
+    """Lista las notas de evolución SOAP para médicos, admisión y dirección."""
     query = db.query(NotaEvolucion).filter(NotaEvolucion.activo == True)
     if cedula and cedula.strip():
         ced = "".join(c for c in cedula if c.isdigit())
