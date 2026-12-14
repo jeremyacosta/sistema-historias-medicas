@@ -6,7 +6,8 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { obtenerHistorialPacienteBackend } from '../../api/pacientes'
 
 // Íconos SVG Vectoriales (Cero Emojis)
 const IconDocumentText = () => (
@@ -42,9 +43,107 @@ export default function PerfilPacienteModal({
   onConsultarHistoria,
   soloAdmision = false,
 }) {
+  const [docsClinicosBackend, setDocsClinicosBackend] = useState([])
+  const [cargandoClinico, setCargandoClinico] = useState(false)
+  const [docDetalleModal, setDocDetalleModal] = useState(null)
+
+  useEffect(() => {
+    let activo = true
+    async function cargarRegistrosMedicos() {
+      if (!abierto || !paciente?.cedula) return
+      setCargandoClinico(true)
+      try {
+        const data = await obtenerHistorialPacienteBackend(paciente.cedula)
+        if (!activo || !data) return
+        const unificados = []
+
+        // Notas de Evolución SOAP
+        if (Array.isArray(data.notas_evolucion)) {
+          data.notas_evolucion.forEach((n) => {
+            unificados.push({
+              id: `nota-${n.id}`,
+              tipo: 'NOTA_EVOLUCION',
+              folio: n.folio,
+              codigo_formato: 'NOTA SOAP · M2',
+              nombre_formato: `Nota de Evolución Médica (${n.servicio || 'Consulta'})`,
+              resumen: `${n.motivo_nota} — Dx: ${n.diagnostico_actualizado}`,
+              fecha: `${n.fecha} ${n.hora || ''}`.trim(),
+              medico: n.medico || 'Médico Tratante',
+              inmutable: true,
+              datosClinicos: n,
+            })
+          })
+        }
+
+        // Historias de Emergencia F-051
+        if (Array.isArray(data.historias_emergencia)) {
+          data.historias_emergencia.forEach((h) => {
+            unificados.push({
+              id: `f051-${h.id}`,
+              tipo: 'F051',
+              folio: `F051-${String(h.id).slice(0, 6).toUpperCase()}`,
+              codigo_formato: 'FORM. 051 EMERG',
+              nombre_formato: 'Historia Clínica de Emergencia (48h)',
+              resumen: `${h.motivo_consulta} — ${h.diagnostico_cie10 ? `${h.diagnostico_cie10}: ` : ''}${h.diagnostico_desc || h.resolucion || ''}`,
+              fecha: h.fecha_atencion ? new Date(h.fecha_atencion).toLocaleString('es-VE') : '',
+              medico: h.medico_nombre || 'Médico de Guardia',
+              inmutable: true,
+              datosClinicos: h,
+            })
+          })
+        }
+
+        // Récipes Oficiales F-001
+        if (Array.isArray(data.recetas)) {
+          data.recetas.forEach((r) => {
+            unificados.push({
+              id: `rec-${r.id}`,
+              tipo: 'F001',
+              folio: r.folio,
+              codigo_formato: 'FORM. 001 RÉCIPE',
+              nombre_formato: 'Récipe Médico Oficial SHA-256',
+              resumen: r.prescripcion_rp,
+              fecha: r.fecha_emision || '',
+              medico: r.medico_nombre || 'Médico Emisor',
+              inmutable: true,
+              datosClinicos: r,
+            })
+          })
+        }
+
+        // Órdenes Paraclínicas M8
+        if (Array.isArray(data.ordenes_paraclinicas)) {
+          data.ordenes_paraclinicas.forEach((o) => {
+            unificados.push({
+              id: `ord-${o.id}`,
+              tipo: 'PARACLINICO',
+              folio: o.folio,
+              codigo_formato: 'ORDEN M8 LAB/RX',
+              nombre_formato: `Estudios Paraclínicos (${o.estado})`,
+              resumen: `${o.motivo} — Exámenes: ${Array.isArray(o.examenes) ? o.examenes.map((e) => (typeof e === 'string' ? e : e.nombre || e.label || '')).filter(Boolean).join(', ') : ''}`,
+              fecha: o.fecha || '',
+              medico: o.medico || 'Médico Tratante',
+              inmutable: true,
+              datosClinicos: o,
+            })
+          })
+        }
+
+        setDocsClinicosBackend(unificados)
+      } catch (err) {
+        console.warn('[PerfilPacienteModal] No se pudieron cargar registros clínicos del backend:', err.message)
+      } finally {
+        if (activo) setCargandoClinico(false)
+      }
+    }
+    cargarRegistrosMedicos()
+    return () => { activo = false }
+  }, [abierto, paciente?.cedula])
+
   if (!abierto || !paciente) return null
 
-  const documentos = paciente.documentos || []
+  const documentosLocales = paciente.documentos || []
+  const documentos = [...docsClinicosBackend, ...documentosLocales]
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
@@ -239,7 +338,13 @@ export default function PerfilPacienteModal({
                   <div className="flex items-center gap-2 self-end sm:self-center flex-shrink-0">
                     {(!soloAdmision || doc.tipo === 'F052') ? (
                       <button
-                        onClick={() => onVerDocumento(doc, paciente)}
+                        onClick={() => {
+                          if (doc.datosClinicos) {
+                            setDocDetalleModal(doc)
+                          } else if (onVerDocumento) {
+                            onVerDocumento(doc, paciente)
+                          }
+                        }}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-300 font-bold text-xs transition-all cursor-pointer shadow-sm"
                       >
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -275,6 +380,85 @@ export default function PerfilPacienteModal({
         </div>
 
       </div>
+
+      {/* Sub-modal Visor de Detalle Clínico (Notas SOAP, F-051, Récipes, Paraclínicos) */}
+      {docDetalleModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setDocDetalleModal(null) }}
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <span className="text-[10px] font-mono font-black uppercase px-2.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                  {docDetalleModal.codigo_formato} · {docDetalleModal.folio}
+                </span>
+                <h4 className="text-base font-black text-slate-900 mt-1">{docDetalleModal.nombre_formato}</h4>
+                <p className="text-xs text-slate-500">
+                  Fecha: {docDetalleModal.fecha} · Responsable: <strong className="text-slate-700">{docDetalleModal.medico}</strong>
+                </p>
+              </div>
+              <button
+                onClick={() => setDocDetalleModal(null)}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            {docDetalleModal.tipo === 'NOTA_EVOLUCION' && (
+              <div className="space-y-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-black uppercase text-slate-400 block">Motivo de Evolución</span>
+                  <p className="font-bold text-slate-900 mt-0.5">{docDetalleModal.datosClinicos.motivo_nota}</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[10px] font-black uppercase text-slate-400 block">S — Subjetivo</span>
+                    <p className="text-slate-700 mt-0.5 whitespace-pre-line">{docDetalleModal.datosClinicos.subjetivo}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[10px] font-black uppercase text-slate-400 block">O — Objetivo / Signos</span>
+                    <p className="text-slate-700 mt-0.5 whitespace-pre-line">{docDetalleModal.datosClinicos.objetivo_signos}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                    <span className="text-[10px] font-black uppercase text-blue-700 block">A — Diagnóstico Actualizado</span>
+                    <p className="text-slate-900 font-semibold mt-0.5 whitespace-pre-line">{docDetalleModal.datosClinicos.diagnostico_actualizado}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <span className="text-[10px] font-black uppercase text-emerald-700 block">P — Conducta y Plan</span>
+                    <p className="text-slate-800 mt-0.5 whitespace-pre-line">{docDetalleModal.datosClinicos.conducta_plan}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {docDetalleModal.tipo === 'F001' && (
+              <div className="space-y-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-black uppercase text-slate-400 block">Rp / Prescripción</span>
+                  <p className="text-slate-900 font-semibold mt-1 whitespace-pre-line">{docDetalleModal.datosClinicos.prescripcion_rp}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-black uppercase text-slate-400 block">Indicaciones</span>
+                  <p className="text-slate-700 mt-1 whitespace-pre-line">{docDetalleModal.datosClinicos.indicaciones}</p>
+                </div>
+                {docDetalleModal.datosClinicos.hash_integridad && (
+                  <p className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 p-2 rounded-lg break-all">
+                    SHA-256: {docDetalleModal.datosClinicos.hash_integridad}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {(docDetalleModal.tipo === 'F051' || docDetalleModal.tipo === 'PARACLINICO') && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-line">
+                {docDetalleModal.resumen}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

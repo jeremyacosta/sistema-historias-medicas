@@ -1,5 +1,5 @@
 -- ============================================================
---  11_paciente_info_vital_extra.sql
+--  15_paciente_info_vital_extra.sql
 --  Agrega campo editable de Informacion Medica Extra / Antecedentes Vitales
 --  en el Carnet Clinico de Emergencia y QR del Paciente.
 -- ============================================================

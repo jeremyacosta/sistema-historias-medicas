@@ -260,6 +260,11 @@ async def get_me(
         debe_cambiar_pass=current_user.debe_cambiar_pass,
         telefono_verificado=current_user.telefono_verificado,
         email_verificado=current_user.email_verificado,
+        especialidad=current_user.especialidad,
+        mpps_numero=current_user.mpps_numero,
+        colegio_medico=current_user.colegio_medico,
+        areas_atencion=current_user.areas_atencion if isinstance(current_user.areas_atencion, list) else [],
+        area_trabajo=current_user.area_trabajo,
     )
     return APIResponse.success(
         data={

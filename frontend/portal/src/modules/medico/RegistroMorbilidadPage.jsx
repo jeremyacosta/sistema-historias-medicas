@@ -14,8 +14,14 @@ import {
   registrarActividadMorbilidad,
 } from '../../api/morbilidad'
 import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
+import DashboardMorbilidadPanel from '../../components/morbilidad/DashboardMorbilidadPanel'
 
 // ── SVG Íconos Médicos Vectoriales (Cero Emojis) ─────────────
+const IconChartBar = () => (
+  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+  </svg>
+)
 const IconActivity = () => (
   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -66,8 +72,8 @@ const SERVICIOS = [
 export default function RegistroMorbilidadPage() {
   const { usuario } = useAuth()
 
-  // Pestaña activa: 'dia' | 'cedula'
-  const [tabActiva, setTabActiva] = useState('dia')
+  // Pestaña activa: 'dashboard' | 'dia' | 'cedula'
+  const [tabActiva, setTabActiva] = useState('dashboard')
 
   // Estado para chequeo por día
   const [fechaConsulta, setFechaConsulta] = useState(new Date().toISOString().split('T')[0])
@@ -170,10 +176,8 @@ export default function RegistroMorbilidadPage() {
   }
 
   useEffect(() => {
-    if (tabActiva === 'dia') {
-      cargarDatosDia()
-    }
-  }, [fechaConsulta, servicioFiltro, tabActiva])
+    cargarDatosDia()
+  }, [fechaConsulta, servicioFiltro])
 
   // Búsqueda por cédula
   const handleBuscarPorCedula = async (e) => {
@@ -307,7 +311,19 @@ export default function RegistroMorbilidadPage() {
         
         {/* Pestañas de Navegación */}
         <div className="px-6 pt-5 pb-0 border-b border-slate-200 flex items-center justify-between gap-4 flex-wrap bg-slate-50/50">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => setTabActiva('dashboard')}
+              className={`px-4 py-2.5 rounded-t-xl text-xs font-bold transition-all border-b-2 flex items-center gap-2 cursor-pointer ${
+                tabActiva === 'dashboard'
+                  ? 'border-blue-600 text-blue-700 bg-white shadow-sm'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <IconChartBar />
+              Dashboard Epidemiológico
+            </button>
+
             <button
               onClick={() => setTabActiva('dia')}
               className={`px-4 py-2.5 rounded-t-xl text-xs font-bold transition-all border-b-2 flex items-center gap-2 cursor-pointer ${
@@ -366,6 +382,13 @@ export default function RegistroMorbilidadPage() {
             </div>
           )}
         </div>
+
+        {/* ── VISTA 0: DASHBOARD EPIDEMIOLÓGICO (DÍA/SEMANA/MES/AÑO) ── */}
+        {tabActiva === 'dashboard' && (
+          <div className="p-6">
+            <DashboardMorbilidadPanel />
+          </div>
+        )}
 
         {/* ── VISTA 1: CHEQUEO POR DÍA ────────────────────────── */}
         {tabActiva === 'dia' && (

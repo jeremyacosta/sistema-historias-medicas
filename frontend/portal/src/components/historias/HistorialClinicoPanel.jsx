@@ -63,8 +63,10 @@ const IconClose = () => (
 
 export default function HistorialClinicoPanel({ paciente, onClose }) {
   const { usuario } = useAuth()
-  const [tabActiva, setTabActiva] = useState('emergencias')
+  const [tabActiva, setTabActiva] = useState('notas')
   const [historiasBackend, setHistoriasBackend] = useState([])
+  const [notasBackend, setNotasBackend] = useState([])
+  const [recetasBackend, setRecetasBackend] = useState([])
   const [ordenesParaclinicas, setOrdenesParaclinicas] = useState([])
   const [docsExternos, setDocsExternos] = useState([])
   const [placaActiva, setPlacaActiva] = useState(null)
@@ -98,12 +100,23 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
         if (data?.historias_emergencia) {
           setHistoriasBackend(data.historias_emergencia)
         }
+        if (Array.isArray(data?.notas_evolucion)) {
+          setNotasBackend(data.notas_evolucion)
+        }
+        if (Array.isArray(data?.recetas)) {
+          setRecetasBackend(data.recetas)
+        }
+        if (Array.isArray(data?.ordenes_paraclinicas) && data.ordenes_paraclinicas.length > 0) {
+          setOrdenesParaclinicas(data.ordenes_paraclinicas)
+        }
       } catch (err) {
         console.warn('[HistorialClinicoPanel] Fallback a datos mock:', err.message)
       }
       try {
-        const ords = await listarOrdenesPacienteAsync(paciente.cedula, paciente.historia)
-        if (Array.isArray(ords)) setOrdenesParaclinicas(ords)
+        const ords = await listarOrdenesPacienteAsync(paciente.cedula, paciente.historia || paciente.numero_historia)
+        if (Array.isArray(ords) && ords.length > 0) {
+          setOrdenesParaclinicas((prev) => (prev.length > 0 ? prev : ords))
+        }
       } catch (err) {
         console.warn('[HistorialClinicoPanel] Error cargando paraclínicos:', err.message)
       }
@@ -163,7 +176,19 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
     },
   ]
 
+  const recetasBackendFormat = recetasBackend.map((r) => ({
+    id: r.folio,
+    fecha: r.fecha_emision || 'Hoy',
+    medicamentos: [
+      r.prescripcion_rp,
+      r.indicaciones ? `Indicaciones: ${r.indicaciones}` : null,
+    ].filter(Boolean),
+    medico: r.medico_nombre || 'Médico Tratante',
+    hashSHA: (r.hash_integridad || '').slice(0, 12),
+  }))
+
   const historicoRecipes = [
+    ...recetasBackendFormat,
     {
       id: 'REC-2026-1029',
       fecha: '18/10/2026',
@@ -210,10 +235,10 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
             </span>
           </div>
           <div className="flex items-baseline gap-3 flex-wrap">
-            <h3 className="text-xl font-black tracking-tight">{paciente.nombre}</h3>
+            <h3 className="text-xl font-black tracking-tight">{paciente.nombre || paciente.nombre_completo || `${paciente.nombres || ''} ${paciente.apellidos || ''}`.trim()}</h3>
             <span className="text-xs text-slate-300 font-mono">C.I: {paciente.cedula}</span>
-            <span className="text-xs text-slate-300 font-mono">Historia: {paciente.historia}</span>
-            <span className="text-xs text-slate-400">({paciente.edad} años · {paciente.sexo} · {paciente.sangre})</span>
+            <span className="text-xs text-slate-300 font-mono">Historia: {paciente.historia || paciente.numero_historia}</span>
+            <span className="text-xs text-slate-400">({paciente.edad ?? '—'} años · {paciente.sexo || 'N/D'} · {paciente.sangre || paciente.tipo_sangre || 'N/D'})</span>
           </div>
         </div>
 
@@ -250,6 +275,18 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
 
       {/* ── BARRA DE PESTAÑAS DEL HISTORIAL ───────────────────── */}
       <div className="border-b border-slate-200 px-6 bg-slate-50/70 flex gap-2 pt-2 flex-shrink-0 overflow-x-auto">
+        <button
+          onClick={() => setTabActiva('notas')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+            tabActiva === 'notas'
+              ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl shadow-xs'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <IconRecipe />
+          <span>Notas de Evolución SOAP ({notasBackend.length})</span>
+        </button>
+
         <button
           onClick={() => setTabActiva('emergencias')}
           className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer whitespace-nowrap ${
@@ -318,7 +355,64 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
 
       {/* ── CONTENIDO DE LAS PESTAÑAS ─────────────────────────── */}
       <div className="p-6 flex-1 overflow-y-auto">
-        
+
+        {/* Pestaña 0: Notas de Evolución SOAP (Registradas por Médicos en PostgreSQL) */}
+        {tabActiva === 'notas' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Evoluciones Médicas Oficiales (Formato SOAP — PostgreSQL 16)
+              </span>
+              <span className="text-xs text-slate-500">
+                {notasBackend.length} {notasBackend.length === 1 ? 'nota registrada' : 'notas registradas'}
+              </span>
+            </div>
+
+            {notasBackend.length === 0 ? (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-500">
+                Aún no hay notas de evolución SOAP cargadas en PostgreSQL para este paciente. Cuando un médico registre una evolución en Notas de Evolución (M2), aparecerá aquí automáticamente.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {notasBackend.map((n) => (
+                  <div key={n.id} className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-[11px] font-black text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-lg border border-sky-200">
+                          {n.folio}
+                        </span>
+                        <span className="text-xs font-bold text-slate-800">{n.servicio}</span>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500">
+                        {n.fecha} · {n.hora} — <strong className="text-slate-700">{n.medico}</strong>
+                      </div>
+                    </div>
+                    <p className="text-xs font-black text-slate-900">{n.motivo_nota}</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                        <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">S — Subjetivo</span>
+                        <p className="text-slate-700 whitespace-pre-line">{n.subjetivo}</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                        <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">O — Objetivo / Signos</span>
+                        <p className="text-slate-700 whitespace-pre-line">{n.objetivo_signos}</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-blue-50/50 border border-blue-200/70">
+                        <span className="text-[10px] font-black uppercase text-blue-600 block mb-1">A — Diagnóstico Actualizado</span>
+                        <p className="text-slate-800 font-semibold whitespace-pre-line">{n.diagnostico_actualizado}</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/70">
+                        <span className="text-[10px] font-black uppercase text-emerald-700 block mb-1">P — Conducta y Plan</span>
+                        <p className="text-slate-800 whitespace-pre-line">{n.conducta_plan}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Pestaña 1: Emergencias 051 */}
         {tabActiva === 'emergencias' && (
           <div className="space-y-3">

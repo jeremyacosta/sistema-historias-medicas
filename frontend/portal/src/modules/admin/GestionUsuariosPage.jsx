@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 import {
   listarUsuariosAdmin,
   crearUsuarioAdmin,
@@ -59,11 +60,25 @@ function ModalUsuarioForm({ usuarioEditar, onCerrar, onGuardar }) {
     rol: usuarioEditar?.rol || 'admision',
     correo: usuarioEditar?.correo || '',
     telefono: usuarioEditar?.telefono || '',
+    especialidad: usuarioEditar?.especialidad || '',
+    mpps_numero: usuarioEditar?.mpps_numero || '',
+    colegio_medico: usuarioEditar?.colegio_medico || '',
+    areas_atencion: Array.isArray(usuarioEditar?.areas_atencion) ? usuarioEditar.areas_atencion : [],
+    area_trabajo: usuarioEditar?.area_trabajo || '',
   })
   const [guardando, setGuardando] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
 
   const set = (k, v) => setForm(prev => ({ ...prev, [k]: v }))
+  const toggleArea = (area) => {
+    setForm(prev => {
+      const lista = prev.areas_atencion || []
+      return {
+        ...prev,
+        areas_atencion: lista.includes(area) ? lista.filter(a => a !== area) : [...lista, area],
+      }
+    })
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -84,8 +99,8 @@ function ModalUsuarioForm({ usuarioEditar, onCerrar, onGuardar }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto">
         <div
           className="px-6 py-4 border-b border-slate-100 flex items-center justify-between"
           style={{ background: 'linear-gradient(135deg, #3b0764 0%, #7c3aed 100%)' }}
@@ -140,6 +155,93 @@ function ModalUsuarioForm({ usuarioEditar, onCerrar, onGuardar }) {
               <input value={form.telefono} onChange={e => set('telefono', e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50" />
             </div>
           </div>
+
+          {form.rol === 'medico' && (
+            <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
+              <p className="text-[10px] font-black text-blue-800 uppercase tracking-wider">
+                Credenciales Profesionales del Médico
+              </p>
+              <div>
+                <label className="text-[10px] font-black text-slate-600 uppercase block mb-1">Especialidad Médica</label>
+                <input
+                  list="lista-especialidades-medicas"
+                  value={form.especialidad}
+                  onChange={e => set('especialidad', e.target.value)}
+                  placeholder="Ej: Medicina Interna, Pediatría, Cardiología..."
+                  className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white font-medium"
+                />
+                <datalist id="lista-especialidades-medicas">
+                  {ESPECIALIDADES_INSTITUTO.map((esp) => (
+                    <option key={esp} value={esp} />
+                  ))}
+                  <option value="Medicina Interna" />
+                  <option value="Medicina General" />
+                  <option value="Pediatría" />
+                  <option value="Cardiología" />
+                  <option value="Ginecología y Obstetricia" />
+                  <option value="Cirugía General" />
+                  <option value="Traumatología y Ortopedia" />
+                </datalist>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-black text-slate-600 uppercase block mb-1">N° Matrícula MPPS</label>
+                  <input
+                    value={form.mpps_numero}
+                    onChange={e => set('mpps_numero', e.target.value)}
+                    placeholder="Ej: MPPS 45.892"
+                    className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-black text-slate-600 uppercase block mb-1">N° Colegio Médico / ID</label>
+                  <input
+                    value={form.colegio_medico}
+                    onChange={e => set('colegio_medico', e.target.value)}
+                    placeholder="Ej: CM-18.234"
+                    className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-slate-600 uppercase block mb-1">
+                  Área / Consultorio Principal donde Trabaja
+                </label>
+                <input
+                  value={form.area_trabajo}
+                  onChange={e => set('area_trabajo', e.target.value)}
+                  placeholder="Ej: Consultorio 2 · Medicina Interna / Box de Emergencia Adultos"
+                  className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-slate-600 uppercase block mb-1.5">
+                  Áreas / Servicios donde Atiende (seleccione una o varias)
+                </label>
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-xl bg-white border border-blue-200">
+                  {[...ESPECIALIDADES_INSTITUTO, 'Teleasistencia Digital 24H', 'Hospitalización'].map((area) => {
+                    const activa = (form.areas_atencion || []).includes(area)
+                    return (
+                      <button
+                        type="button"
+                        key={area}
+                        onClick={() => toggleArea(area)}
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                          activa
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-blue-50'
+                        }`}
+                      >
+                        {activa ? '✓ ' : '+ '}{area}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
 
           {!esEdicion && (
             <div className="bg-violet-50 border border-violet-200 rounded-xl p-3 text-[10px] text-violet-800">
@@ -327,14 +429,14 @@ export default function GestionUsuariosPage() {
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100">
-                {['Personal', 'Cédula', 'Rol', 'Contacto', 'Estado', 'Acciones'].map(h => (
+                {['Personal', 'Cédula', 'Rol', 'Especialidad / ID Médico', 'Contacto', 'Estado', 'Acciones'].map(h => (
                   <th key={h} className="px-4 py-3 text-left text-[9px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {cargando ? (
-                <tr><td colSpan="6" className="py-10 text-center text-slate-400">Cargando directorio desde PostgreSQL...</td></tr>
+                <tr><td colSpan="7" className="py-10 text-center text-slate-400">Cargando directorio desde PostgreSQL...</td></tr>
               ) : personalFiltrado.map(u => {
                 const rc = ROL_CONFIG[u.rol] || ROL_CONFIG.admision
                 const ec = ESTADO_CONFIG[u.estado] || ESTADO_CONFIG.activo
@@ -349,6 +451,35 @@ export default function GestionUsuariosPage() {
                         <span className="w-1.5 h-1.5 rounded-full" style={{ background: rc.dot }} />
                         {rc.label}
                       </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {u.rol === 'medico' ? (
+                        <div className="space-y-1 max-w-xs">
+                          <p className="font-bold text-blue-900 text-[11px]">{u.especialidad || 'Sin especialidad asignada'}</p>
+                          <p className="text-[10px] font-mono text-slate-500">
+                            {u.mpps_numero || 'MPPS N/D'}{u.colegio_medico ? ` · ${u.colegio_medico}` : ''}
+                          </p>
+                          {u.area_trabajo && (
+                            <p className="text-[10px] font-semibold text-slate-700">
+                              Área: {u.area_trabajo}
+                            </p>
+                          )}
+                          {Array.isArray(u.areas_atencion) && u.areas_atencion.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {u.areas_atencion.slice(0, 3).map((a) => (
+                                <span key={a} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                                  {a}
+                                </span>
+                              ))}
+                              {u.areas_atencion.length > 3 && (
+                                <span className="text-[9px] font-bold text-slate-400">+{u.areas_atencion.length - 3}</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <p className="text-slate-700">{u.correo || '-'}</p>

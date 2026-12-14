@@ -20,6 +20,7 @@ import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 import Formato052Modal from '../../components/formatos/Formato052Modal'
 import PerfilPacienteModal from '../../components/formatos/PerfilPacienteModal'
 import ModalAsignarCita from '../../components/admision/ModalAsignarCita'
+import HistorialClinicoPanel from '../../components/historias/HistorialClinicoPanel'
 
 // ── ÍCONOS SVG VECTORIALES CLÍNICOS (CERO EMOJIS) ─────────────
 const IconSearch = () => (
@@ -86,8 +87,9 @@ export default function AdmisionPacientesPage() {
   const [doc052Activo, setDoc052Activo] = useState(null)
   const [modo052, setModo052] = useState('ver') // 'ver' | 'nuevo'
 
-  // 2. Modal Perfil Administrativo del Paciente (solo datos demográficos y F-052)
+  // 2. Modal Perfil e Historia Clínica Completa del Paciente
   const [perfilAbierto, setPerfilAbierto] = useState(false)
+  const [historialPacienteActivo, setHistorialPacienteActivo] = useState(null)
 
   // 3. Modal Control de Citas (Consulta Externa / Servicio + Hora + Consultorio)
   const [modalCitaAbierto, setModalCitaAbierto] = useState(false)
@@ -601,8 +603,26 @@ export default function AdmisionPacientesPage() {
         }}
         paciente={pacienteSeleccionado}
         onVerDocumento={handleVerDocumentoGenerico}
-        soloAdmision={true}
+        onConsultarHistoria={(pac) => {
+          setPerfilAbierto(false)
+          setHistorialPacienteActivo(pac)
+        }}
+        soloAdmision={false}
       />
+
+      {historialPacienteActivo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm overflow-y-auto"
+          onClick={(e) => { if (e.target === e.currentTarget) setHistorialPacienteActivo(null) }}
+        >
+          <div className="w-full max-w-5xl">
+            <HistorialClinicoPanel
+              paciente={historialPacienteActivo}
+              onClose={() => setHistorialPacienteActivo(null)}
+            />
+          </div>
+        </div>
+      )}
 
       <ModalAsignarCita
         abierto={modalCitaAbierto}

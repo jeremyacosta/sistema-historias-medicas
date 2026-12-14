@@ -29,6 +29,7 @@ class PacienteCreateRequest(BaseModel):
     municipio: Optional[str] = "Sucre"
     estado_residencia: Optional[str] = "Miranda"
     telefono_principal: Optional[str] = None
+    correo: Optional[str] = None
     telefono_emergencia: Optional[str] = None
     nombre_contacto_emergencia: Optional[str] = None
     tipo_sangre: Optional[str] = None
@@ -102,9 +103,10 @@ class PacienteUpdateClinicoRequest(BaseModel):
 class PacienteUpdateContactoRequest(BaseModel):
     """
     Actualización autónoma de datos personales y de contacto por el paciente:
-    Teléfonos, contacto de emergencia, dirección y municipio.
+    Teléfonos, correo, contacto de emergencia, dirección y municipio.
     """
     telefono_principal: Optional[str] = None
+    correo: Optional[str] = None
     telefono_emergencia: Optional[str] = None
     nombre_contacto_emergencia: Optional[str] = None
     direccion: Optional[str] = None
@@ -125,6 +127,7 @@ class PacienteResponse(BaseModel):
     municipio: Optional[str] = None
     estado_residencia: Optional[str] = None
     telefono_principal: Optional[str] = None
+    correo: Optional[str] = None
     telefono_emergencia: Optional[str] = None
     nombre_contacto_emergencia: Optional[str] = None
     tipo_sangre: Optional[str] = None

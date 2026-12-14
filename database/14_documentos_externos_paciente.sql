@@ -1,5 +1,5 @@
 -- ============================================================
---  10_documentos_externos_paciente.sql
+--  14_documentos_externos_paciente.sql
 --  Documentos y escaneos subidos directamente por el paciente
 --  (origen externo: clínicas privadas, laboratorios externos, RX)
 --  Regla clínica obligatoria: Todo archivo subido por el paciente

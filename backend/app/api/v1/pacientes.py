@@ -107,6 +107,7 @@ async def registrar_paciente(
             nombre=payload.nombre,
             apellido=payload.apellido,
             telefono=payload.telefono_principal,
+            email=(payload.correo.strip().lower() if payload.correo and payload.correo.strip() else None),
             password_hash=hash_password(password_provisional),
             rol_id=rol_paciente.id if rol_paciente else 4,
             debe_cambiar_pass=True,
@@ -131,6 +132,7 @@ async def registrar_paciente(
         municipio=payload.municipio,
         estado_residencia=payload.estado_residencia,
         telefono_principal=payload.telefono_principal,
+        correo=(payload.correo.strip().lower() if payload.correo and payload.correo.strip() else None),
         telefono_emergencia=payload.telefono_emergencia,
         nombre_contacto_emergencia=payload.nombre_contacto_emergencia,
         tipo_sangre=payload.tipo_sangre,
@@ -215,6 +217,63 @@ async def buscar_pacientes(
             "pacientes": items
         },
         "message": f"Se encontraron {len(items)} registros."
+    }
+
+
+@router.get("/emergencia-qr/{cedula}", response_model=dict)
+async def ficha_emergencia_qr_publica(
+    cedula: str,
+    db: Session = Depends(get_db),
+):
+    """
+    Endpoint público de solo lectura para escaneo del QR Vital de Emergencia (ISO/IEC 18004).
+    Retorna únicamente datos críticos de atención prehospitalaria y respeta la soberanía del dato.
+    """
+    import re
+    ced = re.sub(r"\D", "", str(cedula or ""))
+    if not ced:
+        raise HTTPException(status_code=400, detail="Cédula inválida.")
+
+    paciente = db.query(Paciente).filter(Paciente.cedula == ced, Paciente.activo == True).first()
+    if not paciente:
+        raise HTTPException(status_code=404, detail="No existe ficha vital registrada para este identificador.")
+
+    if paciente.politica_privacidad and not paciente.politica_privacidad.permite_compartir_qr:
+        raise HTTPException(
+            status_code=403,
+            detail="El titular ha desactivado temporalmente la lectura pública del QR Vital desde su Billetera.",
+        )
+
+    hoy = datetime.now(timezone.utc).date()
+    edad = None
+    if paciente.fecha_nacimiento:
+        edad = hoy.year - paciente.fecha_nacimiento.year - (
+            (hoy.month, hoy.day) < (paciente.fecha_nacimiento.month, paciente.fecha_nacimiento.day)
+        )
+
+    return {
+        "status": "success",
+        "data": {
+            "numero_historia": paciente.numero_historia,
+            "cedula": paciente.cedula,
+            "nombre_completo": f"{paciente.nombre} {paciente.apellido}",
+            "fecha_nacimiento": str(paciente.fecha_nacimiento) if paciente.fecha_nacimiento else None,
+            "edad": edad,
+            "sexo": paciente.sexo,
+            "tipo_sangre": paciente.tipo_sangre or "No registrado",
+            "alergias_conocidas": paciente.alergias_conocidas or "Ninguna conocida",
+            "informacion_vital_extra": paciente.informacion_vital_extra,
+            "telefono_principal": paciente.telefono_principal,
+            "nombre_contacto_emergencia": paciente.nombre_contacto_emergencia,
+            "telefono_emergencia": paciente.telefono_emergencia,
+            "direccion": paciente.direccion,
+            "municipio": paciente.municipio,
+            "estado_residencia": paciente.estado_residencia,
+            "verificado": getattr(paciente, "estado_verificacion", "verificado") == "verificado",
+            "institucion": "Instituto Municipal de Salud Ana Francisca Pérez de León",
+            "distrito": "MPPS · Distrito Sanitario N° 7",
+        },
+        "message": "Ficha vital de emergencia verificada.",
     }
 
 
@@ -340,6 +399,13 @@ async def actualizar_datos_contacto_propios(
     if payload.telefono_principal is not None and payload.telefono_principal != paciente.telefono_principal:
         paciente.telefono_principal = payload.telefono_principal.strip()
         cambios.append("teléfono principal")
+
+    if payload.correo is not None and payload.correo.strip().lower() != (paciente.correo or "").lower():
+        correo_limpio = payload.correo.strip().lower() or None
+        paciente.correo = correo_limpio
+        if correo_limpio:
+            current_user.email = correo_limpio
+        cambios.append("correo electrónico")
 
     if payload.telefono_emergencia is not None and payload.telefono_emergencia != paciente.telefono_emergencia:
         paciente.telefono_emergencia = payload.telefono_emergencia.strip()

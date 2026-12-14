@@ -11,6 +11,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { listarPacientes } from '../../api/pacientes'
 import { ESPECIALIDADES_INSTITUTO } from '../../api/servicios'
 import HistorialClinicoPanel from '../../components/historias/HistorialClinicoPanel'
+import Formato052Modal from '../../components/formatos/Formato052Modal'
 
 // ── Archivo de historias clínicas (demo — fuente: tabla historias_emergencia_051) ──
 const ARCHIVO_HISTORIAS = [
@@ -177,6 +178,7 @@ export default function HistoriasPage() {
   const [filtroTriaje, setFiltroTriaje]       = useState('todos')
   const [filtroServicio, setFiltroServicio]   = useState('Todos los servicios')
   const [pacienteActivo, setPacienteActivo]   = useState(null)
+  const [pacienteF052, setPacienteF052]       = useState(null)
 
   useEffect(() => {
     let activo = true
@@ -502,16 +504,25 @@ export default function HistoriasPage() {
                     </td>
                     {/* Accion */}
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <button
-                        onClick={() => setPacienteActivo(esActivo ? null : h)}
-                        className={`text-[10px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer border ${
-                          esActivo
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-500/20'
-                            : 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 border-blue-200 hover:border-blue-300 opacity-0 group-hover:opacity-100'
-                        }`}
-                      >
-                        {esActivo ? 'Viendo' : 'Ver Historia'}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setPacienteActivo(esActivo ? null : h)}
+                          className={`text-[10px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer border ${
+                            esActivo
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-500/20'
+                              : 'text-blue-600 hover:text-blue-800 bg-blue-50/60 hover:bg-blue-100 border-blue-200 hover:border-blue-300'
+                          }`}
+                        >
+                          {esActivo ? 'Viendo' : 'Ver Historia'}
+                        </button>
+                        <button
+                          onClick={() => setPacienteF052(h)}
+                          className="text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                          title="Consultar Planilla de Admisión Formato 052"
+                        >
+                          F-052
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )
@@ -541,6 +552,15 @@ export default function HistoriasPage() {
           </div>
         </div>
       )}
+
+      {/* ══ MODAL FORMATO 052 (CONSULTA MÉDICA) ═══════════════ */}
+      <Formato052Modal
+        abierto={Boolean(pacienteF052)}
+        cerrar={() => setPacienteF052(null)}
+        paciente={pacienteF052}
+        documento={pacienteF052?.documentos?.find((d) => d.tipo === 'F052') || null}
+        modo="ver"
+      />
 
     </div>
   )

@@ -180,8 +180,34 @@ export default function PacienteDashboard() {
     distrito: 'Distrito Sanitario N° 7',
   }
 
-  const qrPayload = `INSTITUTO MUNICIPAL DE SALUD - ANA FRANCISCA PEREZ DE LEON | PACIENTE: ${datosPaciente.nombre} | CEDULA: ${datosPaciente.cedula} | HISTORIA: ${datosPaciente.historia} | SANGRE: ${datosPaciente.tipoSangre} | ALERGIAS: ${datosPaciente.alergias}${datosPaciente.informacionVitalExtra ? ` | INFO VITAL EXTRA: ${datosPaciente.informacionVitalExtra}` : ''} | CONTACTO: ${datosPaciente.contactoEmergencia}`
-  const qrVitalUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrPayload)}`
+  // Construir URL profesional de Ficha Vital de Emergencia para el código QR
+  const cedulaLimpiaQR = String(datosPaciente.cedula || '').replace(/\D/g, '')
+  const payloadQROffline = (() => {
+    try {
+      const obj = {
+        nombre: datosPaciente.nombre,
+        cedula: cedulaLimpiaQR,
+        historia: datosPaciente.historia,
+        fechaNacimiento: datosPaciente.fechaNacimiento,
+        tipoSangre: datosPaciente.tipoSangre,
+        alergias: datosPaciente.alergias,
+        informacionVitalExtra: datosPaciente.informacionVitalExtra || '',
+        contactoNombre: perfilClinico?.nombre_contacto_emergencia || datosPaciente.contactoEmergencia,
+        contactoTel: perfilClinico?.telefono_emergencia || '',
+        telefono: perfilClinico?.telefono_principal || '',
+        direccion: datosPaciente.direccion,
+      }
+      const bytes = new TextEncoder().encode(JSON.stringify(obj))
+      let bin = ''
+      bytes.forEach((b) => { bin += String.fromCharCode(b) })
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    } catch {
+      return ''
+    }
+  })()
+
+  const urlFichaQR = `${window.location.origin}/emergencia/qr?ci=${encodeURIComponent(cedulaLimpiaQR)}&d=${encodeURIComponent(payloadQROffline)}`
+  const qrVitalUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&ecc=M&margin=6&data=${encodeURIComponent(urlFichaQR)}`
 
   useEffect(() => {
     const onBeforePrint = () => {
@@ -224,7 +250,7 @@ export default function PacienteDashboard() {
   }
 
   const copiarEnlaceQR = () => {
-    navigator.clipboard?.writeText(window.location.href)
+    navigator.clipboard?.writeText(urlFichaQR)
     setCopiado(true)
     setTimeout(() => setCopiado(false), 2000)
   }
@@ -432,18 +458,30 @@ export default function PacienteDashboard() {
             <div className="relative my-4 p-4 rounded-2xl bg-white border-2 border-dashed border-emerald-400/60 shadow-inner flex items-center justify-center">
               <img
                 src={qrVitalUrl}
-                alt="Código QR de Emergencia"
-                className="w-36 h-36 object-contain rounded-lg"
+                alt="Código QR Vital de Emergencia"
+                className="w-40 h-40 object-contain rounded-lg"
               />
             </div>
             <div className="w-full space-y-2">
+              <a
+                href={urlFichaQR}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-2.5 px-4 rounded-xl text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                Vista Previa de Escaneo
+              </a>
               <button
                 onClick={copiarEnlaceQR}
-                className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2 px-4 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                {copiado ? '¡Copiado al portapapeles!' : 'Copiar Identificador QR'}
+                {copiado ? 'Enlace Vital Copiado' : 'Copiar Enlace de Emergencia'}
               </button>
-              <p className="text-[10px] text-slate-400 font-medium">Compatible con lectores ópticos y cámaras estándar</p>
+              <p className="text-[10px] text-slate-400 font-medium">Al escanear abre la Ficha Clínica de Urgencias MPPS</p>
             </div>
           </div>
         </section>

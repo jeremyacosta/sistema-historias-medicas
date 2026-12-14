@@ -10,6 +10,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import ModalRecuperarPassword from '../../components/seguridad/ModalRecuperarPassword'
+import ModalRegistroPacienteOnline from '../../components/seguridad/ModalRegistroPacienteOnline'
 
 const RUTA_POR_ROL = {
   admin:    '/admin/dashboard',
@@ -339,6 +340,7 @@ export default function LoginPage() {
   const [error,         setError]         = useState('')
   const [cargando,      setCargando]      = useState(false)
   const [modalRecuperar, setModalRecuperar] = useState(false)
+  const [modalRegistroOnline, setModalRegistroOnline] = useState(false)
 
   // ── HERO STATE ────────────────────────────────────────────
   const [sceneIdx,   setSceneIdx]   = useState(0)
@@ -946,6 +948,18 @@ export default function LoginPage() {
                   </>
                 )}
               </button>
+
+              {/* Autorregistro Online de Pacientes para Teleasistencia */}
+              <button
+                type="button"
+                onClick={() => setModalRegistroOnline(true)}
+                className="w-full py-2.5 px-4 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-800 text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2"
+              >
+                <svg className="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                </svg>
+                <span>¿Eres paciente nuevo? Regístrate Online para Teleasistencia</span>
+              </button>
             </form>
 
             {/* Footer del form */}
@@ -995,6 +1009,15 @@ export default function LoginPage() {
       <ModalRecuperarPassword
         isOpen={modalRecuperar}
         onClose={() => setModalRecuperar(false)}
+      />
+
+      {/* Modal de Autorregistro Online de Pacientes */}
+      <ModalRegistroPacienteOnline
+        isOpen={modalRegistroOnline}
+        onClose={() => setModalRegistroOnline(false)}
+        onRegistroExitoso={(ced) => {
+          if (ced) setCedula(ced)
+        }}
       />
     </>
   )

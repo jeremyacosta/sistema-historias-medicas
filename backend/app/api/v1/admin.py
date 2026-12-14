@@ -13,7 +13,7 @@ from typing import Optional, List, Union
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, text
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from app.core.security import require_roles, hash_password
 from app.db.session import get_db
 from app.models.usuario import Usuario, Rol
 from app.models.security import AuditoriaAcceso
+from app.models.receta import RecetaMedica001
 
 router = APIRouter(prefix="/admin", tags=["Administración M4 & Auditoría M7"])
 
@@ -63,6 +64,11 @@ class UsuarioOut(BaseModel):
     rol: str
     correo: Optional[str] = None
     telefono: Optional[str] = None
+    especialidad: Optional[str] = None
+    mpps_numero: Optional[str] = None
+    colegio_medico: Optional[str] = None
+    areas_atencion: List[str] = []
+    area_trabajo: Optional[str] = None
     estado: str
     creado_en: Optional[datetime] = None
     ultimo_acceso: Optional[datetime] = None
@@ -79,6 +85,10 @@ class UsuarioCreate(BaseModel):
     correo: Optional[str] = None
     telefono: Optional[str] = None
     especialidad: Optional[str] = None
+    mpps_numero: Optional[str] = None
+    colegio_medico: Optional[str] = None
+    areas_atencion: Optional[List[str]] = None
+    area_trabajo: Optional[str] = None
 
 
 class UsuarioUpdate(BaseModel):
@@ -88,6 +98,11 @@ class UsuarioUpdate(BaseModel):
     correo: Optional[str] = None
     telefono: Optional[str] = None
     rol: Optional[str] = None
+    especialidad: Optional[str] = None
+    mpps_numero: Optional[str] = None
+    colegio_medico: Optional[str] = None
+    areas_atencion: Optional[List[str]] = None
+    area_trabajo: Optional[str] = None
 
 
 class EstadoUpdate(BaseModel):
@@ -115,6 +130,11 @@ def _serializar_usuario(u: Usuario) -> dict:
         "rol": rol_nombre,
         "correo": u.email,
         "telefono": u.telefono,
+        "especialidad": u.especialidad,
+        "mpps_numero": u.mpps_numero,
+        "colegio_medico": u.colegio_medico,
+        "areas_atencion": u.areas_atencion if isinstance(u.areas_atencion, list) else [],
+        "area_trabajo": u.area_trabajo,
         "estado": estado,
         "creado_en": u.creado_en,
         "ultimo_acceso": u.ultimo_acceso,
@@ -172,6 +192,11 @@ def crear_usuario(
         rol_id=rol_obj.id,
         email=datos.correo.strip() if datos.correo else None,
         telefono=datos.telefono.strip() if datos.telefono else None,
+        especialidad=datos.especialidad.strip() if datos.especialidad else None,
+        mpps_numero=datos.mpps_numero.strip() if datos.mpps_numero else None,
+        colegio_medico=datos.colegio_medico.strip() if datos.colegio_medico else None,
+        areas_atencion=datos.areas_atencion if isinstance(datos.areas_atencion, list) else [],
+        area_trabajo=datos.area_trabajo.strip() if datos.area_trabajo else None,
         password_hash=hash_password("Test1234!"),
         activo=True,
         debe_cambiar_pass=True,
@@ -232,6 +257,16 @@ def actualizar_usuario(
         rol_obj = db.query(Rol).filter(Rol.nombre == datos.rol.lower().strip()).first()
         if rol_obj:
             usuario.rol_id = rol_obj.id
+    if datos.especialidad is not None:
+        usuario.especialidad = datos.especialidad.strip() or None
+    if datos.mpps_numero is not None:
+        usuario.mpps_numero = datos.mpps_numero.strip() or None
+    if datos.colegio_medico is not None:
+        usuario.colegio_medico = datos.colegio_medico.strip() or None
+    if datos.areas_atencion is not None:
+        usuario.areas_atencion = datos.areas_atencion
+    if datos.area_trabajo is not None:
+        usuario.area_trabajo = datos.area_trabajo.strip() or None
 
     _registrar_auditoria_admin(
         db, current_user, request,
@@ -359,6 +394,109 @@ def telemetria(
     )
 
 
+# ── Verificación Forense de Integridad Criptográfica SHA-256 ─────────────────
+
+class VerificarIntegridadIn(BaseModel):
+    folio: str = Field(..., description="Folio oficial, ej: REC-2026-000001")
+    hash_esperado: Optional[str] = Field(None, description="Hash SHA-256 a cotejar (opcional)")
+
+
+class VerificarIntegridadOut(BaseModel):
+    folio: str
+    tipo_documento: str
+    autentico: bool
+    hash_en_bd: str
+    hash_recalculado: str
+    coincide_hash_recalculado: bool
+    coincide_con_hash_esperado: Optional[bool] = None
+    fecha_emision: Optional[str] = None
+    medico_emisor: Optional[str] = None
+    paciente_cedula: Optional[str] = None
+    dictamen: str
+    marca_tiempo: datetime
+
+
+@router.post(
+    "/verificar-integridad",
+    response_model=VerificarIntegridadOut,
+    summary="Verificación forense de integridad SHA-256 de recetas y documentos oficiales",
+)
+def verificar_integridad_documento(
+    payload: VerificarIntegridadIn,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_roles("admin")),
+):
+    import hashlib
+
+    folio = payload.folio.strip().upper()
+
+    # Buscar en tabla de recetas oficiales
+    receta = db.query(RecetaMedica001).filter(RecetaMedica001.folio == folio).first()
+
+    if not receta:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Documento con folio '{folio}' no encontrado en los registros oficiales.",
+        )
+
+    # Recalcular hash original con la misma fórmula de recetas.py
+    # raw = f"{folio}|{cedula_paciente}|{medico_cedula}|{rp.strip()}|{fecha}|MPPS-DS7"
+    raw_str = (
+        f"{receta.folio}|{receta.cedula_paciente}|{receta.medico_cedula}|"
+        f"{receta.prescripcion_rp.strip()}|{receta.fecha_emision.isoformat()}|MPPS-DS7"
+    )
+    hash_recalculado = hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
+    hash_bd = receta.hash_integridad
+
+    coincide_recalculado = (hash_recalculado == hash_bd)
+    coincide_esperado = None
+    if payload.hash_esperado:
+        coincide_esperado = (payload.hash_esperado.strip().lower() == hash_bd.lower())
+
+    autentico = coincide_recalculado and (coincide_esperado is not False)
+
+    if autentico:
+        dictamen = (
+            "INTEGRIDAD FORENSE CERTIFICADA: El documento no ha sufrido modificaciones. "
+            "El hash SHA-256 coincide exactamente con el sello criptográfico institucional "
+            "registrado al momento de la emisión médica."
+        )
+    else:
+        dictamen = (
+            "ALERTA FORENSE - INTEGRIDAD VULNERADA: El contenido del documento difiere "
+            "del registro original inmutable. Posible alteración en la prescripción médica, "
+            "médico emisor o fecha de emisión."
+        )
+
+    # Registrar evento en auditoria_accesos
+    db.add(AuditoriaAcceso(
+        usuario_id=current_user.id,
+        usuario_cedula=current_user.cedula,
+        usuario_rol="admin",
+        accion="VERIFICACION_INTEGRIDAD",
+        descripcion=f"Verificación forense folio {folio} — Resultado: {'AUTÉNTICO' if autentico else 'ALTERADO'}",
+        modulo="Auditoria M7",
+        entidad="recetas_medicas",
+        ip_origen="127.0.0.1",
+        exitoso=autentico,
+        registrado_en=datetime.now(timezone.utc),
+    ))
+    db.commit()
+
+    return VerificarIntegridadOut(
+        folio=folio,
+        tipo_documento="Receta Médica Oficial Formato 001 MPPS",
+        autentico=autentico,
+        hash_en_bd=hash_bd,
+        hash_recalculado=hash_recalculado,
+        coincide_hash_recalculado=coincide_recalculado,
+        coincide_con_hash_esperado=coincide_esperado,
+        fecha_emision=receta.fecha_emision.isoformat() if receta.fecha_emision else None,
+        medico_emisor=receta.medico_nombre,
+        paciente_cedula=receta.cedula_paciente,
+        dictamen=dictamen,
+        marca_tiempo=datetime.now(timezone.utc),
+    )
 # ── Endpoint M7: Auditoría Forense Inmutable ──────────────────
 
 @router.get("/auditoria")
@@ -414,4 +552,177 @@ def listar_auditoria(
         "status": "success",
         "data": items,
         "message": f"{len(items)} eventos de auditoría recuperados.",
+    }
+
+
+# ── Endpoint Analítico: Control y Actividad de Pacientes (Admin & Admisión) ──
+
+@router.get(
+    "/actividad-pacientes",
+    response_model=dict,
+    summary="Analítica de actividad de pacientes por servicio, triaje y evolución diaria",
+)
+def actividad_pacientes_dashboard(
+    dias: int = Query(30, ge=1, le=3650),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_roles("admin", "admision")),
+):
+    from datetime import date, timedelta
+    from collections import Counter
+    from app.models.paciente import Paciente
+    from app.models.piloto import CitaConsulta, NotaEvolucion, OrdenParaclinica
+    from app.models.morbilidad import ActividadMorbilidad
+    from app.models.historia import HistoriaEmergencia051
+    from app.models.teleconsulta import CitaTeleconsulta
+
+    fecha_limite = datetime.now(timezone.utc) - timedelta(days=dias)
+    fecha_limite_date = date.today() - timedelta(days=dias)
+
+    total_pacientes = db.query(Paciente).filter(Paciente.activo == True).count()
+    citas = db.query(CitaConsulta).filter(CitaConsulta.fecha_cita >= fecha_limite_date).all()
+    morbilidades = db.query(ActividadMorbilidad).filter(ActividadMorbilidad.fecha_actividad >= fecha_limite_date).all()
+    notas = db.query(NotaEvolucion).filter(NotaEvolucion.activo == True, NotaEvolucion.fecha_nota >= fecha_limite_date).all()
+    emergencias = db.query(HistoriaEmergencia051).filter(HistoriaEmergencia051.activo == True, HistoriaEmergencia051.fecha_atencion >= fecha_limite).all()
+    recetas = db.query(RecetaMedica001).filter(RecetaMedica001.activo == True, RecetaMedica001.fecha_emision >= fecha_limite_date).all()
+    ordenes = db.query(OrdenParaclinica).filter(OrdenParaclinica.creado_en >= fecha_limite).all()
+    teleconsultas = db.query(CitaTeleconsulta).filter(CitaTeleconsulta.activo == True, CitaTeleconsulta.fecha_solicitud >= fecha_limite).all()
+
+    # Conteo por Servicio / Especialidad (unificando citas, morbilidad, notas y órdenes)
+    servicios_counter = Counter()
+    pacientes_por_servicio: dict[str, set] = {}
+
+    def _sumar_servicio(nombre_serv: str, cedula: str):
+        srv = (nombre_serv or "Consulta Externa").strip()
+        servicios_counter[srv] += 1
+        pacientes_por_servicio.setdefault(srv, set()).add(cedula or "N/D")
+
+    for c in citas:
+        _sumar_servicio(c.servicio, c.cedula_paciente)
+    for m in morbilidades:
+        _sumar_servicio(m.servicio, m.cedula_paciente)
+    for n in notas:
+        _sumar_servicio(n.servicio, n.cedula_paciente)
+    for o in ordenes:
+        _sumar_servicio(o.servicio, o.cedula_paciente)
+    for e in emergencias:
+        _sumar_servicio("Emergencia Adultos", e.cedula_paciente)
+
+    total_flujos = sum(servicios_counter.values()) or 1
+    por_servicio = [
+        {
+            "servicio": srv,
+            "atenciones": cnt,
+            "pacientes_unicos": len(pacientes_por_servicio.get(srv, set())),
+            "porcentaje": round((cnt / total_flujos) * 100, 1),
+        }
+        for srv, cnt in servicios_counter.most_common()
+    ]
+
+    # Distribución Triaje Manchester (desde citas)
+    triaje_counter = Counter({"I": 0, "II": 0, "III": 0, "IV": 0, "V": 0})
+    estado_cita_counter = Counter({"En Espera": 0, "En Consulta": 0, "Atendido": 0, "Cancelada": 0})
+    for c in citas:
+        if c.triaje in triaje_counter:
+            triaje_counter[c.triaje] += 1
+        if c.estado in estado_cita_counter:
+            estado_cita_counter[c.estado] += 1
+
+    # Evolución diaria (últimos 7 días)
+    hoy = date.today()
+    diario_map = {(hoy - timedelta(days=i)).isoformat(): 0 for i in range(6, -1, -1)}
+    for c in citas:
+        k = c.fecha_cita.isoformat() if c.fecha_cita else ""
+        if k in diario_map:
+            diario_map[k] += 1
+    for m in morbilidades:
+        k = m.fecha_actividad.isoformat() if m.fecha_actividad else ""
+        if k in diario_map:
+            diario_map[k] += 1
+    for n in notas:
+        k = n.fecha_nota.isoformat() if n.fecha_nota else ""
+        if k in diario_map:
+            diario_map[k] += 1
+    for e in emergencias:
+        k = e.fecha_atencion.date().isoformat() if e.fecha_atencion else ""
+        if k in diario_map:
+            diario_map[k] += 1
+
+    evolucion_diaria = [
+        {"fecha": k[5:], "fecha_completa": k, "total": v}
+        for k, v in diario_map.items()
+    ]
+
+    # Actividad reciente combinada (top 20)
+    recientes = []
+    for c in citas:
+        recientes.append({
+            "tipo": "Cita Asignada",
+            "paciente": c.nombre_paciente,
+            "cedula": c.cedula_paciente,
+            "servicio": c.servicio,
+            "responsable": c.medico_asignado or "Admisión",
+            "estado": c.estado,
+            "fecha": c.fecha_cita.strftime("%d/%m/%Y") if c.fecha_cita else "",
+            "sort_key": str(c.creado_en or c.fecha_cita),
+        })
+    for n in notas:
+        recientes.append({
+            "tipo": "Nota Evolución SOAP",
+            "paciente": n.nombre_paciente,
+            "cedula": n.cedula_paciente,
+            "servicio": n.servicio,
+            "responsable": n.medico_nombre,
+            "estado": n.folio,
+            "fecha": n.fecha_nota.strftime("%d/%m/%Y") if n.fecha_nota else "",
+            "sort_key": str(n.creado_en or n.fecha_nota),
+        })
+    for m in morbilidades:
+        recientes.append({
+            "tipo": "Morbilidad EPI-12",
+            "paciente": m.nombre_paciente,
+            "cedula": m.cedula_paciente,
+            "servicio": m.servicio,
+            "responsable": m.medico_nombre or "Médico",
+            "estado": m.diagnostico_cie10 or "Registrado",
+            "fecha": m.fecha_actividad.strftime("%d/%m/%Y") if m.fecha_actividad else "",
+            "sort_key": str(m.registrado_en or m.fecha_actividad),
+        })
+    for r in recetas:
+        recientes.append({
+            "tipo": "Récipe F-001",
+            "paciente": r.nombre_paciente,
+            "cedula": r.cedula_paciente,
+            "servicio": "Prescripción Médica",
+            "responsable": r.medico_nombre,
+            "estado": r.folio,
+            "fecha": r.fecha_emision.strftime("%d/%m/%Y") if r.fecha_emision else "",
+            "sort_key": str(r.created_at or r.fecha_emision),
+        })
+
+    recientes.sort(key=lambda x: x["sort_key"], reverse=True)
+    for item in recientes:
+        item.pop("sort_key", None)
+
+    return {
+        "status": "success",
+        "data": {
+            "periodo_dias": dias,
+            "kpis": {
+                "total_pacientes": total_pacientes,
+                "total_citas": len(citas),
+                "total_morbilidad": len(morbilidades),
+                "total_emergencias_051": len(emergencias),
+                "total_notas_soap": len(notas),
+                "total_recetas": len(recetas),
+                "total_paraclinicos": len(ordenes),
+                "total_teleconsultas": len(teleconsultas),
+                "total_actividad": len(citas) + len(morbilidades) + len(emergencias) + len(notas) + len(ordenes),
+            },
+            "por_servicio": por_servicio,
+            "por_triaje": [{"nivel": k, "cantidad": v} for k, v in triaje_counter.items()],
+            "por_estado_cita": [{"estado": k, "cantidad": v} for k, v in estado_cita_counter.items()],
+            "evolucion_diaria": evolucion_diaria,
+            "actividad_reciente": recientes[:20],
+        },
+        "message": "Analítica de actividad de pacientes generada con éxito.",
     }

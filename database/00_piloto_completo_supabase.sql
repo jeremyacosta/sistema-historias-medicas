@@ -896,16 +896,159 @@ ON CONFLICT (cedula) DO UPDATE SET
 
 
 
--- === 10_documentos_externos_paciente.sql ===
--- ============================================================
---  10_documentos_externos_paciente.sql
---  Documentos y escaneos subidos directamente por el paciente
---  (origen externo: clínicas privadas, laboratorios externos, RX)
---  Regla clínica obligatoria: Todo archivo subido por el paciente
---  nace con estado 'pendiente_verificacion' para advertir que no
---  proviene de entidad médica acreditada y debe ser verificado.
--- ============================================================
+-- === 08_m6_teleconsultas.sql ===
+CREATE TABLE IF NOT EXISTS citas_teleconsulta (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    paciente_id       UUID NOT NULL REFERENCES pacientes(id) ON DELETE RESTRICT,
+    medico_id         UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    estado            VARCHAR(30) NOT NULL DEFAULT 'en_espera',
+    motivo            TEXT NOT NULL,
+    triaje_color      VARCHAR(30),
+    triaje_nivel      VARCHAR(10),
+    fecha_solicitud   TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    fecha_atencion    TIMESTAMP WITH TIME ZONE,
+    fecha_cierre      TIMESTAMP WITH TIME ZONE,
+    duracion_segundos INTEGER NOT NULL DEFAULT 0,
+    soap_subjetivo    TEXT,
+    soap_objetivo     TEXT,
+    soap_analisis     TEXT,
+    soap_plan         TEXT,
+    activo            BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at        TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
 
+CREATE INDEX IF NOT EXISTS idx_citas_teleconsulta_paciente_id ON citas_teleconsulta(paciente_id);
+CREATE INDEX IF NOT EXISTS idx_citas_teleconsulta_medico_id ON citas_teleconsulta(medico_id);
+CREATE INDEX IF NOT EXISTS idx_citas_teleconsulta_estado ON citas_teleconsulta(estado);
+CREATE INDEX IF NOT EXISTS idx_citas_teleconsulta_fecha ON citas_teleconsulta(fecha_solicitud DESC);
+
+CREATE TABLE IF NOT EXISTS mensajes_teleconsulta (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    consulta_id      UUID NOT NULL REFERENCES citas_teleconsulta(id) ON DELETE CASCADE,
+    remitente_tipo   VARCHAR(20) NOT NULL,
+    remitente_id     UUID,
+    nombre_remitente VARCHAR(200) NOT NULL,
+    texto            TEXT NOT NULL,
+    created_at       TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_mensajes_teleconsulta_consulta ON mensajes_teleconsulta(consulta_id);
+CREATE INDEX IF NOT EXISTS idx_mensajes_teleconsulta_fecha ON mensajes_teleconsulta(created_at ASC);
+
+-- === 10_medico_especialidad_mpps.sql ===
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS especialidad   VARCHAR(120);
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS mpps_numero    VARCHAR(50);
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS colegio_medico VARCHAR(50);
+
+UPDATE usuarios
+SET especialidad   = COALESCE(especialidad, 'Medicina General / Emergencia Adultos'),
+    mpps_numero    = COALESCE(mpps_numero, 'MPPS 45.892'),
+    colegio_medico = COALESCE(colegio_medico, 'CM-18.234')
+WHERE cedula = '18765432';
+
+UPDATE usuarios
+SET especialidad   = COALESCE(especialidad, 'Pediatría'),
+    mpps_numero    = COALESCE(mpps_numero, 'MPPS 51.204'),
+    colegio_medico = COALESCE(colegio_medico, 'CM-21.409')
+WHERE cedula = '20111222';
+
+-- === 11_areas_medico_y_registro_online.sql ===
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS areas_atencion JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS area_trabajo   VARCHAR(150);
+
+UPDATE usuarios
+SET areas_atencion = '["Emergencia Adultos", "Sala de Consulta Externa (Adulto)", "Teleasistencia Digital 24H"]'::jsonb,
+    area_trabajo   = COALESCE(area_trabajo, 'Box de Emergencia Adultos · Guardia 24H')
+WHERE cedula = '18765432' AND (areas_atencion = '[]'::jsonb OR areas_atencion IS NULL);
+
+UPDATE usuarios
+SET areas_atencion = '["Emergencia Pediátrica", "Sala de Consulta Externa (Pediátrica)", "Teleasistencia Digital 24H"]'::jsonb,
+    area_trabajo   = COALESCE(area_trabajo, 'Consultorio 2 · Pediatría')
+WHERE cedula = '20111222' AND (areas_atencion = '[]'::jsonb OR areas_atencion IS NULL);
+
+ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS estado_verificacion VARCHAR(30) NOT NULL DEFAULT 'verificado';
+
+CREATE TABLE IF NOT EXISTS solicitudes_registro_paciente (
+    id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    cedula               VARCHAR(15) NOT NULL,
+    nombre               VARCHAR(100) NOT NULL,
+    apellido             VARCHAR(100) NOT NULL,
+    fecha_nacimiento     DATE NOT NULL,
+    sexo                 VARCHAR(1) NOT NULL DEFAULT 'M',
+    telefono             VARCHAR(20) NOT NULL,
+    email                VARCHAR(150) NOT NULL,
+    direccion            TEXT,
+    foto_cedula_b64      TEXT,
+    motivo_teleconsulta  TEXT,
+    ip_origen            VARCHAR(64) NOT NULL DEFAULT '127.0.0.1',
+    estado               VARCHAR(30) NOT NULL DEFAULT 'pendiente',
+    usuario_id           UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    paciente_id          UUID REFERENCES pacientes(id) ON DELETE SET NULL,
+    revisado_por_id      UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    revisado_por_nombre  VARCHAR(200),
+    observacion_revision TEXT,
+    creado_en            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    revisado_en          TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_sol_reg_cedula ON solicitudes_registro_paciente (cedula);
+CREATE INDEX IF NOT EXISTS idx_sol_reg_estado ON solicitudes_registro_paciente (estado);
+CREATE INDEX IF NOT EXISTS idx_sol_reg_ip     ON solicitudes_registro_paciente (ip_origen, creado_en DESC);
+
+-- === 12_teleconsulta_agenda_y_correo_paciente.sql ===
+ALTER TABLE pacientes
+    ADD COLUMN IF NOT EXISTS correo VARCHAR(150);
+
+UPDATE pacientes p
+SET correo = u.email
+FROM usuarios u
+WHERE p.usuario_id = u.id
+  AND p.correo IS NULL
+  AND u.email IS NOT NULL;
+
+ALTER TABLE citas_teleconsulta
+    ADD COLUMN IF NOT EXISTS servicio VARCHAR(100) DEFAULT 'Medicina General',
+    ADD COLUMN IF NOT EXISTS fecha_programada DATE,
+    ADD COLUMN IF NOT EXISTS hora_programada VARCHAR(10),
+    ADD COLUMN IF NOT EXISTS codigo_sala VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS modalidad VARCHAR(20) DEFAULT 'programada',
+    ADD COLUMN IF NOT EXISTS diagnostico_cie10 VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS diagnostico_desc VARCHAR(255);
+
+UPDATE citas_teleconsulta
+SET codigo_sala = 'IMSAPPL-TC-' || UPPER(SUBSTRING(REPLACE(id::text, '-', ''), 1, 10))
+WHERE codigo_sala IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_citas_teleconsulta_codigo_sala
+    ON citas_teleconsulta (codigo_sala);
+CREATE INDEX IF NOT EXISTS idx_citas_teleconsulta_fecha_programada
+    ON citas_teleconsulta (fecha_programada);
+
+-- === 13_digitalizacion_ia_historias.sql ===
+CREATE TABLE IF NOT EXISTS documentos_digitalizados (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    paciente_id             UUID REFERENCES pacientes(id) ON DELETE SET NULL,
+    cedula_paciente         VARCHAR(20) NOT NULL,
+    nombre_paciente         VARCHAR(200) NOT NULL,
+    numero_historia         VARCHAR(30),
+    tipo_documento          VARCHAR(60) NOT NULL DEFAULT 'Historia Clínica F-052',
+    nombre_archivo          VARCHAR(255),
+    imagen_b64              TEXT,
+    texto_ocr_raw           TEXT,
+    datos_extraidos         JSONB NOT NULL DEFAULT '{}'::jsonb,
+    motor_ia                VARCHAR(40) NOT NULL DEFAULT 'tesseract_nlp',
+    confianza_ocr           NUMERIC(5,2) DEFAULT 0,
+    estado                  VARCHAR(30) NOT NULL DEFAULT 'verificado',
+    verificado_por_id       UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    verificado_por_nombre   VARCHAR(150),
+    nota_evolucion_id       UUID,
+    creado_en               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_docs_dig_cedula ON documentos_digitalizados (cedula_paciente);
+CREATE INDEX IF NOT EXISTS idx_docs_dig_creado ON documentos_digitalizados (creado_en DESC);
+
+-- === 14_documentos_externos_paciente.sql ===
 CREATE TABLE IF NOT EXISTS documentos_externos_paciente (
     id                      UUID            PRIMARY KEY DEFAULT uuid_generate_v4(),
     codigo_documento        VARCHAR(30)     NOT NULL UNIQUE,
@@ -939,7 +1082,7 @@ CREATE TRIGGER trg_docext_actualizado
     BEFORE UPDATE ON documentos_externos_paciente
     FOR EACH ROW EXECUTE FUNCTION actualizar_timestamp();
 
--- === 11_paciente_info_vital_extra.sql ===
+-- === 15_paciente_info_vital_extra.sql ===
 ALTER TABLE pacientes
     ADD COLUMN IF NOT EXISTS informacion_vital_extra TEXT;
 

@@ -8,6 +8,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import VerificadorSHA256Panel from '../../components/admin/VerificadorSHA256Panel'
 import { listarAuditoriaAdmin } from '../../api/admin'
 
 // ── Datos de auditoría demo (fuente: tabla auditoria_accesos) ──
@@ -292,6 +293,8 @@ export default function AuditoriaPage() {
           ))}
         </div>
       </div>
+
+      <VerificadorSHA256Panel />
 
       {/* ══ FILTROS ═════════════════════════════════════════════ */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-5 py-4">

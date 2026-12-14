@@ -24,14 +24,19 @@ import TeleasistenciaMedicoPage from './modules/medico/TeleasistenciaMedicoPage'
 // ── Módulo Admisión ───────────────────────────────────────────
 import DashboardPage         from './modules/admision/DashboardPage'
 import AdmisionPacientesPage from './modules/admision/AdmisionPacientesPage'
+import ValidacionPacientesPage from './modules/admision/ValidacionPacientesPage'
+import DigitalizacionIAPage from './modules/admision/DigitalizacionIAPage'
 import RegistroMorbilidadPage from './modules/medico/RegistroMorbilidadPage'
 // ── Módulo Admin ──────────────────────────────────────────────
 import AdminDashboard        from './modules/admin/AdminDashboard'
 import GestionUsuariosPage   from './modules/admin/GestionUsuariosPage'
 import AuditoriaPage         from './modules/admin/AuditoriaPage'
+import ActividadPacientesPage from './modules/shared/ActividadPacientesPage'
 // ── Módulo Paciente ───────────────────────────────────────────
 import PacienteDashboard     from './modules/paciente/PacienteDashboard'
 import TeleconsultaPage      from './modules/paciente/TeleconsultaPage'
+// ── Vista Pública QR Vital de Emergencias ─────────────────────
+import FichaEmergenciaQRPage from './modules/public/FichaEmergenciaQRPage'
 
 // ── Página placeholder para módulos en desarrollo ────────────
 const Placeholder = ({ titulo }) => (
@@ -135,6 +140,7 @@ export default function App() {
         <Routes>
           {/* ── Ruta raíz → login ── */}
           <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/emergencia/qr" element={<FichaEmergenciaQRPage />} />
 
           {/* ── Login (público) ── */}
           <Route path="/login" element={<LoginPage />} />
@@ -186,6 +192,9 @@ export default function App() {
               >
                 <Route index element={<RegistroMorbilidadPage />} />
               </Route>
+              <Route path="/admision/actividad" element={<ActividadPacientesPage />} />
+              <Route path="/admision/verificaciones" element={<ValidacionPacientesPage />} />
+              <Route path="/admision/digitalizacion" element={<DigitalizacionIAPage />} />
             </Route>
           </Route>
 
@@ -196,8 +205,10 @@ export default function App() {
           <Route element={<ProtectedRoute rol="admin" />}>
             <Route element={<AdminLayout />}>
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
+              <Route path="/admin/actividad" element={<ActividadPacientesPage />} />
               <Route path="/admin/usuarios"  element={<GestionUsuariosPage />} />
               <Route path="/admin/auditoria" element={<AuditoriaPage />} />
+              <Route path="/admin/digitalizacion" element={<DigitalizacionIAPage />} />
             </Route>
           </Route>
 

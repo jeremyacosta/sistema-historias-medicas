@@ -34,6 +34,7 @@ class Paciente(Base):
     municipio                       = Column(String(100))
     estado_residencia               = Column(String(100))
     telefono_principal              = Column(String(20))
+    correo                          = Column(String(150))
     telefono_emergencia             = Column(String(20))
     nombre_contacto_emergencia      = Column(String(150))
 
@@ -48,6 +49,7 @@ class Paciente(Base):
     actualizado_en      = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
                                  onupdate=lambda: datetime.now(timezone.utc))
     activo              = Column(Boolean, default=True, nullable=False)
+    estado_verificacion = Column(String(30), default="verificado", nullable=False)
 
     # Relaciones
     usuario             = relationship("Usuario")
