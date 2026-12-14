@@ -56,7 +56,7 @@ async def listar_pacientes(
                 Paciente.numero_historia.ilike(termino)
             )
         )
-    pacientes = query.order_by(Paciente.created_at.desc()).limit(100).all()
+    pacientes = query.order_by(Paciente.creado_en.desc()).limit(100).all()
     items = [PacienteResponse.model_validate(p).model_dump(mode="json") for p in pacientes]
     return {
         "status": "success",
@@ -135,6 +135,7 @@ async def registrar_paciente(
         nombre_contacto_emergencia=payload.nombre_contacto_emergencia,
         tipo_sangre=payload.tipo_sangre,
         alergias_conocidas=payload.alergias_conocidas,
+        informacion_vital_extra=payload.informacion_vital_extra.strip() if payload.informacion_vital_extra and payload.informacion_vital_extra.strip() else None,
         usuario_id=usuario_id,
         activo=True
     )
@@ -273,6 +274,12 @@ async def actualizar_datos_clinicos_propios(
     if payload.alergias_conocidas is not None and payload.alergias_conocidas != paciente.alergias_conocidas:
         paciente.alergias_conocidas = payload.alergias_conocidas
         cambios.append(f"alergias: {payload.alergias_conocidas[:40]}")
+
+    if payload.informacion_vital_extra is not None:
+        valor_extra = payload.informacion_vital_extra.strip() or None
+        if valor_extra != (paciente.informacion_vital_extra or None):
+            paciente.informacion_vital_extra = valor_extra
+            cambios.append(f"info_vital_extra: {valor_extra[:40] if valor_extra else 'sin registros'}")
 
     if not cambios:
         return {

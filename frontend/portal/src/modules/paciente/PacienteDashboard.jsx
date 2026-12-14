@@ -19,6 +19,7 @@ import Formato001Modal from '../../components/formatos/Formato001Modal'
 import ModalEditarDatosVitales from '../../components/paciente/ModalEditarDatosVitales'
 import ModalEditarDatosPersonales from '../../components/paciente/ModalEditarDatosPersonales'
 import SeccionExamenesPaciente from '../../components/paciente/SeccionExamenesPaciente'
+import SeccionDocumentosExternosPaciente from '../../components/paciente/SeccionDocumentosExternosPaciente'
 
 // ── SVG Íconos Médicos Vectoriales ───────────────────────────
 const IconQr = () => (
@@ -168,24 +169,57 @@ export default function PacienteDashboard() {
   const datosPaciente = {
     historia: perfilClinico?.numero_historia || (esJeremy ? 'HPL-2024-00001' : 'HPL-2024-00002'),
     cedula: perfilClinico?.cedula || (esJeremy ? '30.047.210' : '29.921.654'),
-    nombre: perfilClinico ? `${perfilClinico.nombre} ${perfilClinico.apellido}` : (esJeremy ? 'Jeremy Acosta' : 'Eli Araujo'),
+    nombre: perfilClinico ? (perfilClinico.nombre_completo || `${perfilClinico.nombre || ''} ${perfilClinico.apellido || ''}`.trim()) : (esJeremy ? 'Jeremy Acosta' : 'Eli Araujo'),
     fechaNacimiento: perfilClinico?.fecha_nacimiento || (esJeremy ? '15 de Mayo de 2000 (24 años)' : '22 de Marzo de 2001 (23 años)'),
     tipoSangre: perfilClinico?.tipo_sangre || (esJeremy ? 'O+' : 'A+'),
     alergias: perfilClinico?.alergias_conocidas || (esJeremy ? 'Alergia severa a Penicilina (PNC)' : 'Ninguna conocida'),
+    informacionVitalExtra: perfilClinico?.informacion_vital_extra || '',
     contactoEmergencia: perfilClinico?.nombre_contacto_emergencia ? `${perfilClinico.nombre_contacto_emergencia} · ${perfilClinico.telefono_emergencia || ''}` : (esJeremy ? 'Laura Acosta (Madre) · 0412-9998877' : 'Rosa Araujo (Madre) · 0414-1112233'),
     direccion: perfilClinico?.direccion || (esJeremy ? 'Barrio 24 de Marzo, Calle 5, Petare' : 'Urb. La Dolorita, Bloque 8, Petare'),
     fechaEmision: '18/10/2026',
     distrito: 'Distrito Sanitario N° 7',
   }
 
+  const qrPayload = `INSTITUTO MUNICIPAL DE SALUD - ANA FRANCISCA PEREZ DE LEON | PACIENTE: ${datosPaciente.nombre} | CEDULA: ${datosPaciente.cedula} | HISTORIA: ${datosPaciente.historia} | SANGRE: ${datosPaciente.tipoSangre} | ALERGIAS: ${datosPaciente.alergias}${datosPaciente.informacionVitalExtra ? ` | INFO VITAL EXTRA: ${datosPaciente.informacionVitalExtra}` : ''} | CONTACTO: ${datosPaciente.contactoEmergencia}`
+  const qrVitalUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrPayload)}`
+
+  useEffect(() => {
+    const onBeforePrint = () => {
+      const hayModalAbierto = Boolean(document.querySelector('.printable-sheet, .fixed.inset-0'))
+      if (tabActiva === 'general' && !hayModalAbierto && !modalRecipeAbierto && !modalEditarAbierto && !modalContactoAbierto) {
+        document.body.classList.add('tudoc-print-carnet')
+      }
+    }
+    const onAfterPrint = () => {
+      document.body.classList.remove('tudoc-print-carnet')
+    }
+    window.addEventListener('beforeprint', onBeforePrint)
+    window.addEventListener('afterprint', onAfterPrint)
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint)
+      window.removeEventListener('afterprint', onAfterPrint)
+      document.body.classList.remove('tudoc-print-carnet')
+    }
+  }, [tabActiva, modalRecipeAbierto, modalEditarAbierto, modalContactoAbierto])
+
+  const imprimirCarnetCartera = () => {
+    document.body.classList.add('tudoc-print-carnet')
+    requestAnimationFrame(() => {
+      window.print()
+    })
+  }
+
   const handleGuardarDatosVitales = async (nuevosDatos) => {
-    const data = await actualizarMiPerfilClinico(nuevosDatos)
+    const data = await actualizarMiPerfilClinico({
+      ...nuevosDatos,
+      cedula: usuario?.cedula || datosPaciente.cedula,
+    })
     if (data) {
       setPerfilClinico(data)
     } else {
       setPerfilClinico((prev) => ({ ...prev, ...nuevosDatos }))
     }
-    setNotificacion('¡Datos vitales actualizados y registrados en auditoría clínica!')
+    setNotificacion('Ficha vital del carnet actualizada y registrada en auditoría clínica.')
     setTimeout(() => setNotificacion(''), 4000)
   }
 
@@ -229,14 +263,15 @@ export default function PacienteDashboard() {
               <svg className="w-4 h-4 text-emerald-100" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
-              <span>Editar Sangre / Alergias</span>
+              <span>Editar Ficha Vital</span>
             </button>
             <button
-              onClick={() => window.print()}
+              onClick={imprimirCarnetCartera}
+              title="Imprime un carnet compacto con tu Nombre, Apellido, Cédula y QR para recortar y plastificar"
               className="px-3.5 py-2 rounded-xl bg-white text-slate-800 font-bold text-xs border border-slate-200 shadow-sm hover:bg-slate-50 transition-all cursor-pointer flex items-center gap-1.5"
             >
               <IconPrint />
-              <span>Imprimir Ficha</span>
+              <span>Imprimir Carnet (Cartera)</span>
             </button>
           </div>
         </div>
@@ -323,7 +358,7 @@ export default function PacienteDashboard() {
                   <p className="text-xl font-black text-emerald-300 font-mono mt-0.5">{datosPaciente.tipoSangre}</p>
                 </div>
                 <span className="w-9 h-9 rounded-xl bg-emerald-500/30 border border-emerald-400/40 flex items-center justify-center font-black text-xs text-white">
-                  Rh+
+                  {(datosPaciente.tipoSangre || '').includes('-') ? 'Rh-' : 'Rh+'}
                 </span>
               </div>
               <div className="p-3 rounded-2xl bg-rose-500/20 border border-rose-400/40 backdrop-blur-md flex items-center justify-between">
@@ -338,7 +373,36 @@ export default function PacienteDashboard() {
                   CRÍTICO
                 </span>
               </div>
-              <div className="sm:col-span-2 pt-2">
+              {/* Información Médica Extra / Antecedentes Quirúrgicos e Importancia Vital */}
+              <div className={`sm:col-span-2 p-3.5 rounded-2xl border backdrop-blur-md flex items-start justify-between gap-3 ${
+                datosPaciente.informacionVitalExtra
+                  ? 'bg-amber-500/20 border-amber-400/50'
+                  : 'bg-white/5 border-white/15 border-dashed'
+              }`}>
+                <div className="min-w-0">
+                  <p className={`text-[9px] font-bold uppercase tracking-widest flex items-center gap-1.5 ${
+                    datosPaciente.informacionVitalExtra ? 'text-amber-300' : 'text-white/60'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${
+                      datosPaciente.informacionVitalExtra ? 'bg-amber-400' : 'bg-white/40'
+                    }`} />
+                    Información Médica Extra (Cirugías / Implantes / Condiciones)
+                  </p>
+                  <p className={`text-xs mt-1 leading-relaxed break-words ${
+                    datosPaciente.informacionVitalExtra ? 'font-bold text-white' : 'font-medium text-white/60 italic'
+                  }`}>
+                    {datosPaciente.informacionVitalExtra || 'Sin antecedentes extra registrados (ej: operado, marcapasos, prótesis).'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalEditarAbierto(true)}
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-[10px] font-bold text-white transition-all cursor-pointer"
+                >
+                  {datosPaciente.informacionVitalExtra ? 'Editar' : '+ Agregar'}
+                </button>
+              </div>
+              <div className="sm:col-span-2 pt-1">
                 <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest">Contacto de Resguardo</p>
                 <p className="text-xs font-semibold text-white mt-0.5">{datosPaciente.contactoEmergencia}</p>
               </div>
@@ -367,9 +431,7 @@ export default function PacienteDashboard() {
             </div>
             <div className="relative my-4 p-4 rounded-2xl bg-white border-2 border-dashed border-emerald-400/60 shadow-inner flex items-center justify-center">
               <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-                  `INSTITUTO MUNICIPAL DE SALUD - ANA FRANCISCA PEREZ DE LEON | PACIENTE: ${datosPaciente.nombre} | CEDULA: ${datosPaciente.cedula} | HISTORIA: ${datosPaciente.historia} | SANGRE: ${datosPaciente.tipoSangre} | ALERGIAS: ${datosPaciente.alergias} | CONTACTO: ${datosPaciente.contactoEmergencia}`
-                )}`}
+                src={qrVitalUrl}
                 alt="Código QR de Emergencia"
                 className="w-36 h-36 object-contain rounded-lg"
               />
@@ -564,6 +626,16 @@ export default function PacienteDashboard() {
       )}
 
       {/* ════════════════════════════════════════════════════════
+          VISTA 3A: DOCUMENTOS EXTERNOS Y ESCANEOS DEL PACIENTE
+      ════════════════════════════════════════════════════════ */}
+      {(tabActiva === 'historial' || tabActiva === 'general') && (
+        <SeccionDocumentosExternosPaciente
+          cedula={datosPaciente.cedula}
+          historia={datosPaciente.historia}
+        />
+      )}
+
+      {/* ════════════════════════════════════════════════════════
           VISTA 3B: EXÁMENES Y RAYOS X (Ruta: /paciente/examenes)
       ════════════════════════════════════════════════════════ */}
       {(tabActiva === 'examenes' || tabActiva === 'general') && (
@@ -636,13 +708,14 @@ export default function PacienteDashboard() {
         </section>
       )}
 
-      {/* Modal para auto-gestión de Grupo Sanguíneo y Alergias */}
+      {/* Modal para auto-gestión de Ficha Vital (Sangre, Alergias e Información Extra) */}
       <ModalEditarDatosVitales
         abierto={modalEditarAbierto}
         alCerrar={() => setModalEditarAbierto(false)}
         datosActuales={{
           tipo_sangre: datosPaciente.tipoSangre,
-          alergias_conocidas: datosPaciente.alergias
+          alergias_conocidas: datosPaciente.alergias,
+          informacion_vital_extra: datosPaciente.informacionVitalExtra
         }}
         alGuardarExitoso={handleGuardarDatosVitales}
       />
@@ -671,6 +744,156 @@ export default function PacienteDashboard() {
           documento={recipeActivo}
           modo="ver"
         />,
+        document.body
+      )}
+
+      {/* ── PORTAL IMPRIMIBLE: CARNET PLASTIFICABLE TAMAÑO CARTERA (85.6 x 54 mm) ── */}
+      {createPortal(
+        <div id="tudoc-carnet-print-portal" className="hidden" aria-hidden="true">
+          <div className="flex flex-col items-center text-slate-900">
+            <p className="text-[8px] font-bold uppercase tracking-widest text-slate-500 mb-2">
+              Recortar por la línea punteada y plastificar · Tamaño Cartera (85.6 x 54 mm)
+            </p>
+            <div
+              style={{
+                padding: '1.5mm',
+                border: '1px dashed #64748b',
+                borderRadius: '3.5mm',
+                backgroundColor: '#ffffff',
+              }}
+            >
+              <div
+                style={{
+                  width: '85.6mm',
+                  height: '54mm',
+                  borderRadius: '2.5mm',
+                  border: '1.5px solid #065f46',
+                  backgroundColor: '#ffffff',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                {/* Franja Superior Institucional */}
+                <div
+                  style={{
+                    backgroundColor: '#064e3b',
+                    color: '#ffffff',
+                    padding: '2mm 3.5mm',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '2mm' }}>
+                    <img
+                      src="/IMSAFPL.jpg"
+                      alt="IMSAFPL"
+                      style={{
+                        width: '4.5mm',
+                        height: '4.5mm',
+                        objectFit: 'contain',
+                        backgroundColor: '#ffffff',
+                        borderRadius: '0.8mm',
+                        padding: '0.3mm',
+                      }}
+                      onError={(e) => { e.target.style.display = 'none' }}
+                    />
+                    <span style={{ fontSize: '7.5pt', fontWeight: 900, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                      TUDOC · Carnet Médico QR
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '6pt', fontWeight: 700, color: '#a7f3d0', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                    MPPS DS-7
+                  </span>
+                </div>
+
+                {/* Cuerpo: Solo Nombre, Apellido, Cédula y QR */}
+                <div
+                  style={{
+                    flex: 1,
+                    padding: '2.5mm 3.5mm',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '3mm',
+                    backgroundColor: '#ffffff',
+                  }}
+                >
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: '6pt', fontWeight: 700, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                      Nombre y Apellido
+                    </span>
+                    <div
+                      style={{
+                        fontSize: '12pt',
+                        fontWeight: 900,
+                        color: '#0f172a',
+                        lineHeight: 1.15,
+                        marginTop: '0.6mm',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {datosPaciente.nombre}
+                    </div>
+
+                    <span style={{ fontSize: '6pt', fontWeight: 700, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase', marginTop: '3mm' }}>
+                      Cédula de Identidad
+                    </span>
+                    <div
+                      style={{
+                        fontSize: '11.5pt',
+                        fontWeight: 900,
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                        color: '#065f46',
+                        letterSpacing: '0.03em',
+                        marginTop: '0.5mm',
+                      }}
+                    >
+                      V-{datosPaciente.cedula}
+                    </div>
+
+                    <div style={{ fontSize: '5.5pt', color: '#64748b', marginTop: 'auto', paddingTop: '1.5mm', lineHeight: 1.2 }}>
+                      Escanear el QR en caso de urgencia médica.
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      flexShrink: 0,
+                      padding: '1.2mm',
+                      border: '1px solid #a7f3d0',
+                      borderRadius: '2mm',
+                      backgroundColor: '#ffffff',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <img
+                      src={qrVitalUrl}
+                      alt="Código QR Carnet de Cartera"
+                      style={{ width: '31mm', height: '31mm', objectFit: 'contain', display: 'block' }}
+                    />
+                    <span style={{ fontSize: '5.5pt', fontWeight: 800, color: '#065f46', letterSpacing: '0.08em', marginTop: '0.6mm' }}>
+                      QR VITAL
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>,
         document.body
       )}
     </div>

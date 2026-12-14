@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 //  src/api/pacientes.js — Servicios del Módulo M1 & Expedientes Clínicos
 //  Normativa MPPS: Inmutabilidad de Documentos y Folios Aditivos
 //  Instituto Municipal de Salud Ana Francisca Pérez de León (Periférico de Petare)
@@ -416,49 +416,168 @@ const enriquecerConFolios = (paciente) => {
   }
 }
 
+const esSesionDemo = () => {
+  const token = localStorage.getItem('access_token') || ''
+  return token.startsWith('demo-token-')
+}
+
+const coincidenciaPaciente = (p, termino) => {
+  const qRaw = String(termino || '').trim().toLowerCase()
+  const qNum = qRaw.replace(/\D/g, '')
+  const pCed = String(p.cedula || '').toLowerCase()
+  const pCedNum = pCed.replace(/\D/g, '')
+  const pHist = String(p.numero_historia || '').toLowerCase()
+  const pNom = (p.nombre_completo || `${p.nombre || ''} ${p.apellido || ''}`).trim().toLowerCase()
+  if (qNum && qNum.length >= 4 && (pCedNum === qNum || pCedNum.includes(qNum))) return true
+  if (qRaw && (pCed === qRaw || pCed.includes(qRaw) || pHist.includes(qRaw) || pNom.includes(qRaw))) return true
+  return false
+}
+
 /**
- * Buscar paciente por cédula en el servidor o fallback local
+ * Búsqueda flexible en ventanilla (cédula, nombre, apellido o N° historia)
+ */
+export const buscarPacientesVentanilla = async (termino) => {
+  const q = String(termino || '').trim()
+  if (!q) return []
+
+  if (!esSesionDemo()) {
+    try {
+      const res = await apiClient.get(`/pacientes/buscar?q=${encodeURIComponent(q)}`)
+      const data = getData(res)
+      if (data?.pacientes && data.pacientes.length > 0) {
+        return data.pacientes.map(enriquecerConFolios)
+      }
+    } catch (err) {
+      console.warn('[buscarPacientesVentanilla] Fallback a local:', err.message)
+    }
+  }
+
+  const list = getStoredPacientes()
+  return list.filter((p) => coincidenciaPaciente(p, q)).map(enriquecerConFolios)
+}
+
+/**
+ * Buscar paciente por cédula (o historia/nombre) en el servidor o fallback local
  */
 export const buscarPacientePorCedula = async (cedula) => {
-  const cedulaLimpia = String(cedula).replace(/\D/g, '')
-  try {
-    const res = await apiClient.get(`/pacientes/buscar?q=${cedulaLimpia}`)
-    const data = getData(res)
-    if (data?.pacientes && data.pacientes.length > 0) {
-      const match = data.pacientes.find((p) => p.cedula === cedulaLimpia)
-      if (match) return enriquecerConFolios(match)
+  const raw = String(cedula || '').trim()
+  const cedulaLimpia = raw.replace(/\D/g, '')
+  if (!raw) return null
+
+  if (!esSesionDemo()) {
+    try {
+      const q = cedulaLimpia || raw
+      const res = await apiClient.get(`/pacientes/buscar?q=${encodeURIComponent(q)}`)
+      const data = getData(res)
+      if (data?.pacientes && data.pacientes.length > 0) {
+        const exact = data.pacientes.find(
+          (p) => p.cedula === cedulaLimpia || String(p.cedula).toLowerCase() === raw.toLowerCase()
+        )
+        return enriquecerConFolios(exact || data.pacientes[0])
+      }
+    } catch (err) {
+      console.warn('[buscarPacientePorCedula] Backend fallback a local:', err.message)
     }
-  } catch (err) {
-    console.warn('[buscarPacientePorCedula] Backend fallback a local:', err.message)
   }
+
   const list = getStoredPacientes()
-  const match = list.find((p) => String(p.cedula).replace(/\D/g, '') === cedulaLimpia)
-  if (match) return enriquecerConFolios(match)
-  return null
+  const matchExact = list.find((p) => {
+    const pCed = String(p.cedula || '')
+    const pCedNum = pCed.replace(/\D/g, '')
+    return (
+      (cedulaLimpia && pCedNum === cedulaLimpia) ||
+      pCed.toLowerCase() === raw.toLowerCase() ||
+      String(p.numero_historia || '').toLowerCase() === raw.toLowerCase()
+    )
+  })
+  if (matchExact) return enriquecerConFolios(matchExact)
+
+  const matchNombre = list.find((p) => coincidenciaPaciente(p, raw))
+  return matchNombre ? enriquecerConFolios(matchNombre) : null
+}
+
+const getUsuarioLocalCedula = () => {
+  try {
+    const raw = localStorage.getItem('usuario')
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed?.cedula) return String(parsed.cedula).replace(/\D/g, '')
+    }
+  } catch (_) {}
+  return ''
 }
 
 /**
  * Obtener la ficha propia del paciente autenticado (Billetera Digital)
  */
 export const obtenerMiPerfilClinico = async () => {
-  try {
-    const res = await apiClient.get('/pacientes/me')
-    return getData(res)
-  } catch (err) {
-    console.warn('[obtenerMiPerfilClinico] Error cargando perfil:', err.message)
-    return null
+  const token = localStorage.getItem('access_token') || ''
+  const esDemo = token.startsWith('demo-token-')
+  const cedulaLocal = getUsuarioLocalCedula()
+
+  if (!esDemo) {
+    try {
+      const res = await apiClient.get('/pacientes/me')
+      const data = getData(res)
+      if (data) return data
+    } catch (err) {
+      console.warn('[obtenerMiPerfilClinico] Error cargando perfil:', err.message)
+    }
   }
+
+  if (cedulaLocal) {
+    const list = getStoredPacientes()
+    const match = list.find((p) => String(p.cedula).replace(/\D/g, '') === cedulaLocal)
+    if (match) return enriquecerConFolios(match)
+  }
+  return null
 }
 
 /**
- * Actualizar autónomamente tipo de sangre y alergias desde la Billetera Digital
+ * Actualizar autónomamente tipo de sangre, alergias e información vital extra desde la Billetera Digital
  */
-export const actualizarMiPerfilClinico = async ({ tipo_sangre, alergias_conocidas }) => {
-  const res = await apiClient.patch('/pacientes/me/clinico', {
+export const actualizarMiPerfilClinico = async ({
+  tipo_sangre,
+  alergias_conocidas,
+  informacion_vital_extra,
+  cedula,
+}) => {
+  const token = localStorage.getItem('access_token') || ''
+  const esDemo = token.startsWith('demo-token-')
+  const payload = {
     tipo_sangre,
     alergias_conocidas,
-  })
-  return getData(res)
+    informacion_vital_extra: informacion_vital_extra ?? null,
+  }
+
+  let dataServidor = null
+  if (!esDemo) {
+    try {
+      const res = await apiClient.patch('/pacientes/me/clinico', payload)
+      dataServidor = getData(res)
+    } catch (err) {
+      if (err.response && err.response.status >= 400 && err.response.status < 500) {
+        throw err
+      }
+      console.warn('[actualizarMiPerfilClinico] Fallback local por servidor no disponible:', err.message)
+    }
+  }
+
+  const cedulaLimpia = String(cedula || getUsuarioLocalCedula() || dataServidor?.cedula || '').replace(/\D/g, '')
+  const list = getStoredPacientes()
+  const idx = list.findIndex((p) => String(p.cedula).replace(/\D/g, '') === cedulaLimpia)
+  if (idx !== -1) {
+    list[idx] = {
+      ...list[idx],
+      ...(tipo_sangre !== undefined ? { tipo_sangre } : {}),
+      ...(alergias_conocidas !== undefined ? { alergias_conocidas } : {}),
+      ...(informacion_vital_extra !== undefined ? { informacion_vital_extra } : {}),
+    }
+    saveStoredPacientes(list)
+    return dataServidor || enriquecerConFolios(list[idx])
+  }
+
+  return dataServidor || payload
 }
 
 /**
@@ -502,21 +621,23 @@ export const obtenerHistorialPacienteBackend = async (cedula) => {
  * Listar pacientes con filtros de búsqueda y paginación
  */
 export const listarPacientes = async (params = {}) => {
-  try {
-    const res = await apiClient.get('/pacientes/', { params: { q: params.q } })
-    const items = getData(res)
-    if (Array.isArray(items) && items.length > 0) {
-      let enriquecidos = items.map(enriquecerConFolios)
-      if (params.servicio && params.servicio !== 'TODOS') {
-        enriquecidos = enriquecidos.filter((p) => (p.servicio_actual || '').toLowerCase().includes(params.servicio.toLowerCase()))
+  if (!esSesionDemo()) {
+    try {
+      const res = await apiClient.get('/pacientes/', { params: { q: params.q } })
+      const items = getData(res)
+      if (Array.isArray(items) && items.length > 0) {
+        let enriquecidos = items.map(enriquecerConFolios)
+        if (params.servicio && params.servicio !== 'TODOS') {
+          enriquecidos = enriquecidos.filter((p) => (p.servicio_actual || '').toLowerCase().includes(params.servicio.toLowerCase()))
+        }
+        if (params.triaje && params.triaje !== 'TODOS') {
+          enriquecidos = enriquecidos.filter((p) => p.triaje_actual === params.triaje)
+        }
+        return enriquecidos
       }
-      if (params.triaje && params.triaje !== 'TODOS') {
-        enriquecidos = enriquecidos.filter((p) => p.triaje_actual === params.triaje)
-      }
-      return enriquecidos
+    } catch (err) {
+      console.warn('[listarPacientes] Fallback a local:', err.message)
     }
-  } catch (err) {
-    console.warn('[listarPacientes] Fallback a local:', err.message)
   }
   const list = getStoredPacientes()
   let filtrados = list.map(enriquecerConFolios)
@@ -530,7 +651,7 @@ export const listarPacientes = async (params = {}) => {
     const q = params.q.toLowerCase()
     filtrados = filtrados.filter((p) =>
       (p.nombre_completo || '').toLowerCase().includes(q) ||
-      String(p.cedula).includes(q) ||
+      String(p.cedula).toLowerCase().includes(q) ||
       (p.numero_historia || '').toLowerCase().includes(q)
     )
   }
@@ -541,33 +662,44 @@ export const listarPacientes = async (params = {}) => {
  * Crear nuevo paciente y abrir expediente F-052 como Folio #1 (Inmutable)
  */
 export const registrarPacienteF052 = async (datos) => {
+  const cedulaDigitos = String(datos.cedula || '').replace(/\D/g, '')
+  const sinCedula = Boolean(datos.sin_cedula) || !cedulaDigitos
+  const cedulaFinal = sinCedula
+    ? `SC-${String(Date.now()).slice(-6)}`
+    : cedulaDigitos
+  const nombreVal = (datos.nombres || datos.nombre || '').trim()
+  const apellidoVal = (datos.apellidos || datos.apellido || '').trim()
+  const fechaNacVal = datos.fecha_nacimiento || '1990-01-01'
+
   let backendData = null
-  try {
-    const payloadBackend = {
-      cedula: String(datos.cedula).replace(/\D/g, ''),
-      nombre: datos.nombres || datos.nombre,
-      apellido: datos.apellidos || datos.apellido,
-      fecha_nacimiento: datos.fecha_nacimiento,
-      sexo: datos.sexo || datos.genero || 'M',
-      estado_civil: datos.estado_civil || 'soltero',
-      direccion: datos.direccion || datos.direccion_actual || 'Petare, Edo. Miranda',
-      municipio: datos.municipio || 'Sucre',
-      estado_residencia: datos.estado_residencia || datos.procedencia_estado || 'Miranda',
-      telefono_principal: datos.telefono_principal || datos.telefono,
-      telefono_emergencia: datos.telefono_emergencia,
-      nombre_contacto_emergencia: datos.nombre_contacto_emergencia || datos.avisar_emergencia_a,
-      tipo_sangre: datos.tipo_sangre,
-      alergias_conocidas: datos.alergias_conocidas,
+  if (!esSesionDemo() && !sinCedula && cedulaDigitos.length >= 6) {
+    try {
+      const payloadBackend = {
+        cedula: cedulaFinal,
+        nombre: nombreVal,
+        apellido: apellidoVal,
+        fecha_nacimiento: fechaNacVal,
+        sexo: datos.sexo || datos.genero || 'M',
+        estado_civil: datos.estado_civil || 'soltero',
+        direccion: datos.direccion || datos.direccion_actual || 'Petare, Edo. Miranda',
+        municipio: datos.municipio || 'Sucre',
+        estado_residencia: datos.estado_residencia || datos.procedencia_estado || 'Miranda',
+        telefono_principal: datos.telefono_principal || datos.telefono,
+        telefono_emergencia: datos.telefono_emergencia,
+        nombre_contacto_emergencia: datos.nombre_contacto_emergencia || datos.avisar_emergencia_a,
+        tipo_sangre: datos.tipo_sangre,
+        alergias_conocidas: datos.alergias_conocidas,
+      }
+      const res = await apiClient.post('/pacientes/', payloadBackend)
+      backendData = getData(res)
+    } catch (err) {
+      console.warn('[registrarPacienteF052] Error o fallback en backend:', err.response?.data?.detail || err.message)
     }
-    const res = await apiClient.post('/pacientes/', payloadBackend)
-    backendData = getData(res)
-  } catch (err) {
-    console.warn('[registrarPacienteF052] Error o fallback en backend:', err.response?.data?.detail || err.message)
   }
     const list = getStoredPacientes()
     const correlativo = String(list.length + 1).padStart(5, '0')
     const fechaHoraActual = new Date().toLocaleDateString('es-VE') + ' ' + new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
-    const numHistoria = backendData?.numero_historia || datos.numero_historia || `HPL-2026-${correlativo}`
+    const numHistoria = backendData?.numero_historia || datos.numero_historia || `HPL-${new Date().getFullYear()}-${correlativo}`
 
     const folio1F052 = {
       id: `doc-${Date.now()}-01`,
@@ -582,20 +714,21 @@ export const registrarPacienteF052 = async (datos) => {
       resumen: datos.motivo_admision || datos.motivos_admision || 'Apertura de historia clínica.',
       datos: {
         ...datos,
+        cedula: cedulaFinal,
         numero_historia: numHistoria,
         fecha_admision: datos.fecha_admision || new Date().toISOString().split('T')[0],
       }
     }
 
     const nuevo = {
-      id: `pac-${Date.now()}`,
+      id: backendData?.paciente?.id || `pac-${Date.now()}`,
       numero_historia: numHistoria,
-      cedula: String(datos.cedula).replace(/\D/g, ''),
-      tipo_cedula: datos.tipo_cedula || 'V',
-      nombre: datos.nombres || datos.nombre,
-      apellido: datos.apellidos || datos.apellido,
-      nombre_completo: `${datos.nombres || datos.nombre} ${datos.apellidos || datos.apellido}`.trim(),
-      fecha_nacimiento: datos.fecha_nacimiento,
+      cedula: cedulaFinal,
+      tipo_cedula: sinCedula ? 'SC' : (datos.tipo_cedula || 'V'),
+      nombre: nombreVal,
+      apellido: apellidoVal,
+      nombre_completo: `${nombreVal} ${apellidoVal}`.trim(),
+      fecha_nacimiento: fechaNacVal,
       edad: datos.edad || 25,
       sexo: datos.sexo || datos.genero || 'M',
       estado_civil: datos.estado_civil || 'soltero',

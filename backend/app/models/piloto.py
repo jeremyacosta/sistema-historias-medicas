@@ -100,3 +100,35 @@ class OrdenParaclinica(Base):
 
     paciente                = relationship("Paciente", backref="ordenes_paraclinicas")
     medico                  = relationship("Usuario", foreign_keys=[medico_id])
+
+
+class DocumentoExternoPaciente(Base):
+    """Documentos externos y escaneos subidos por el paciente (origen no institucional)."""
+    __tablename__ = "documentos_externos_paciente"
+
+    id                    = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    codigo_documento      = Column(String(30), nullable=False, unique=True, index=True)
+    paciente_id           = Column(UUID(as_uuid=True), ForeignKey("pacientes.id"), nullable=False, index=True)
+    cedula_paciente       = Column(String(15), nullable=False, index=True)
+    numero_historia       = Column(String(20), nullable=False)
+    titulo                = Column(String(200), nullable=False)
+    tipo_documento        = Column(String(60), nullable=False)
+    entidad_origen        = Column(String(150), nullable=False, default="Centro / Laboratorio Externo")
+    fecha_documento       = Column(Date, nullable=False, default=date.today)
+    notas_paciente        = Column(Text)
+    nombre_archivo        = Column(String(200))
+    mime_type             = Column(String(100), nullable=False)
+    archivo_base64        = Column(Text, nullable=False)
+    origen_carga          = Column(String(40), nullable=False, default="externo_paciente")
+    estado_verificacion   = Column(String(40), nullable=False, default="pendiente_verificacion", index=True)
+    verificado_por_id     = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    verificado_por_nombre = Column(String(150))
+    observacion_medica    = Column(Text)
+    fecha_verificacion    = Column(DateTime(timezone=True))
+    subido_en             = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    actualizado_en        = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+                                     onupdate=lambda: datetime.now(timezone.utc))
+
+    paciente              = relationship("Paciente", backref="documentos_externos")
+    verificador           = relationship("Usuario", foreign_keys=[verificado_por_id])
+

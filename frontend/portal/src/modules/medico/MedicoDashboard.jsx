@@ -58,6 +58,10 @@ const TRIAJE_CONFIG = {
 }
 
 const CITA_ESTADO_BADGE = {
+  'En Espera':   { label: 'En espera',   cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  'En Consulta': { label: 'En consulta', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  'Atendido':    { label: 'Atendida',    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  'Cancelada':   { label: 'Cancelada',   cls: 'bg-slate-100 text-slate-500 border-slate-200' },
   programada:  { label: 'Programada',  cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   en_espera:   { label: 'En espera',   cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   en_consulta: { label: 'En consulta', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
@@ -130,7 +134,7 @@ export default function MedicoDashboard() {
   }
 
   const citasPendientes = citasCola.filter(
-    (c) => c.estado !== 'atendida' && c.estado !== 'cancelada'
+    (c) => !['Atendido', 'atendida', 'Cancelada', 'cancelada'].includes(c.estado)
   )
 
   const nombreMedico = usuario?.nombre_completo || 'Dr. Médico de Guardia'
@@ -363,17 +367,17 @@ export default function MedicoDashboard() {
                           >
                             Ver Historia
                           </button>
-                          {(c.estado === 'programada' || c.estado === 'en_espera') && (
+                          {(c.estado === 'En Espera' || c.estado === 'programada' || c.estado === 'en_espera') && (
                             <button
-                              onClick={() => handleActualizarCita(c.id, 'en_consulta')}
+                              onClick={() => handleActualizarCita(c.id, 'En Consulta')}
                               className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
                             >
                               Atender
                             </button>
                           )}
-                          {c.estado === 'en_consulta' && (
+                          {(c.estado === 'En Consulta' || c.estado === 'en_consulta') && (
                             <button
-                              onClick={() => handleActualizarCita(c.id, 'atendida')}
+                              onClick={() => handleActualizarCita(c.id, 'Atendido')}
                               className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
                             >
                               Finalizar

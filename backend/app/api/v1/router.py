@@ -16,6 +16,7 @@ from app.api.v1 import (
     citas,
     notas,
     laboratorio,
+    documentos_externos,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -30,3 +31,4 @@ api_router.include_router(recetas.router)
 api_router.include_router(citas.router)
 api_router.include_router(notas.router)
 api_router.include_router(laboratorio.router)
+api_router.include_router(documentos_externos.router)

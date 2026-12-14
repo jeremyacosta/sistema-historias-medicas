@@ -109,15 +109,20 @@ async def crear_cita(
     current_user: Usuario = Depends(require_roles("admision", "medico")),
 ):
     """Registra una nueva cita/turno desde ventanilla de Admisión."""
-    cedula_limpia = "".join(ch for ch in payload.cedula_paciente if ch.isdigit())
+    from sqlalchemy import or_
+    raw_id = payload.cedula_paciente.strip()
+    cedula_limpia = "".join(ch for ch in raw_id if ch.isdigit())
+    criterios = [Paciente.cedula == raw_id, Paciente.numero_historia == raw_id]
+    if cedula_limpia:
+        criterios.append(Paciente.cedula == cedula_limpia)
     paciente = db.query(Paciente).filter(
-        Paciente.cedula == cedula_limpia,
+        or_(*criterios),
         Paciente.activo == True,
     ).first()
     if not paciente:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No existe expediente activo para la cédula {cedula_limpia}. Registre primero el F-052.",
+            detail=f"No existe expediente activo para la identificación {raw_id}. Registre primero al paciente en Admisión.",
         )
 
     try:
@@ -181,8 +186,19 @@ async def actualizar_estado_cita(
     current_user: Usuario = Depends(require_roles("admision", "medico")),
 ):
     """Actualiza el estado de una cita (En Espera / En Consulta / Atendido / Cancelada)."""
+    mapa_estados = {
+        "en espera": "En Espera",
+        "en_espera": "En Espera",
+        "programada": "En Espera",
+        "en consulta": "En Consulta",
+        "en_consulta": "En Consulta",
+        "atendido": "Atendido",
+        "atendida": "Atendido",
+        "cancelada": "Cancelada",
+    }
+    estado_norm = mapa_estados.get(payload.estado.strip().lower(), payload.estado.strip())
     estados_validos = {"En Espera", "En Consulta", "Atendido", "Cancelada"}
-    if payload.estado not in estados_validos:
+    if estado_norm not in estados_validos:
         raise HTTPException(status_code=422, detail="Estado de cita inválido.")
 
     try:
@@ -194,7 +210,7 @@ async def actualizar_estado_cita(
     if not cita:
         raise HTTPException(status_code=404, detail="Cita no encontrada.")
 
-    cita.estado = payload.estado
+    cita.estado = estado_norm
     db.commit()
     db.refresh(cita)
     return {

@@ -24,8 +24,6 @@ export default function Formato052Modal({
   alGuardar,
   onAbrirAnexar,
 }) {
-  if (!abierto) return null
-
   const esInmutable = modo === 'ver' || Boolean(documento?.inmutable) || Boolean(paciente?.id && modo !== 'nuevo')
   const [caraActiva, setCaraActiva] = useState('anverso') // 'anverso' | 'dorso'
   const [guardadoExitoso, setGuardadoExitoso] = useState(false)
@@ -190,7 +188,7 @@ export default function Formato052Modal({
         exoneracion_parentesco: '',
       })
     }
-  }, [paciente, abierto])
+  }, [paciente, abierto, cedulaInicial])
 
   const handleChange = (campo, valor) => {
     setDatos((prev) => ({ ...prev, [campo]: valor }))
@@ -225,6 +223,8 @@ export default function Formato052Modal({
   const textareaClass = esInmutable
     ? "w-full bg-slate-50/40 border border-slate-200 rounded p-2 font-medium text-slate-900 text-xs resize-none select-text cursor-default"
     : "w-full bg-slate-50/60 hover:bg-slate-50 focus:bg-white border border-slate-200 focus:border-blue-600 rounded p-2 focus:outline-none font-medium text-slate-900 transition-colors text-xs resize-y"
+
+  if (!abierto) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">

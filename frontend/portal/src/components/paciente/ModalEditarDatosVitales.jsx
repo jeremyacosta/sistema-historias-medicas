@@ -6,17 +6,27 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const TIPOS_SANGRE = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-']
 
 export default function ModalEditarDatosVitales({ abierto, alCerrar, datosActuales, alGuardarExitoso }) {
-  if (!abierto) return null
-
   const [tipoSangre, setTipoSangre] = useState(datosActuales?.tipo_sangre || 'O+')
   const [alergias, setAlergias] = useState(datosActuales?.alergias_conocidas || '')
+  const [infoVitalExtra, setInfoVitalExtra] = useState(datosActuales?.informacion_vital_extra || '')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (abierto) {
+      setTipoSangre(datosActuales?.tipo_sangre || 'O+')
+      setAlergias(datosActuales?.alergias_conocidas || '')
+      setInfoVitalExtra(datosActuales?.informacion_vital_extra || '')
+      setError('')
+    }
+  }, [abierto, datosActuales?.tipo_sangre, datosActuales?.alergias_conocidas, datosActuales?.informacion_vital_extra])
+
+  if (!abierto) return null
 
   const manejarEnvio = async (e) => {
     e.preventDefault()
@@ -25,7 +35,8 @@ export default function ModalEditarDatosVitales({ abierto, alCerrar, datosActual
     try {
       await alGuardarExitoso({
         tipo_sangre: tipoSangre,
-        alergias_conocidas: alergias.trim() || 'Ninguna conocida'
+        alergias_conocidas: alergias.trim() || 'Ninguna conocida',
+        informacion_vital_extra: infoVitalExtra.trim() || null
       })
       alCerrar()
     } catch (err) {
@@ -49,7 +60,7 @@ export default function ModalEditarDatosVitales({ abierto, alCerrar, datosActual
             </div>
             <div>
               <h3 className="text-base font-black text-slate-900 tracking-tight">
-                Actualizar Datos Vitales
+                Actualizar Ficha Vital del Carnet
               </h3>
               <p className="text-xs text-slate-500 font-medium">
                 Soberanía del Dato · Carnet Clínico de Emergencia
@@ -123,6 +134,28 @@ export default function ModalEditarDatosVitales({ abierto, alCerrar, datosActual
             <p className="text-[11px] text-slate-400 font-medium">
               Especifique con claridad los medicamentos que le hayan causado reacciones adversas previas.
             </p>
+          </div>
+
+          {/* Campo Información Vital Extra / Antecedentes Quirúrgicos */}
+          <div className="space-y-2">
+            <label className="flex items-center justify-between text-xs font-bold text-slate-700 uppercase tracking-wider">
+              <span>Información Médica Extra (Importancia Vital)</span>
+              <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 normal-case">
+                Visible en Carnet y QR
+              </span>
+            </label>
+            <textarea
+              rows={3}
+              maxLength={600}
+              value={infoVitalExtra}
+              onChange={(e) => setInfoVitalExtra(e.target.value)}
+              placeholder="Ej: Operado de apendicectomía (2022), portador de marcapasos, prótesis de titanio, diabetes tipo 1..."
+              className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all resize-none font-medium"
+            />
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 font-medium">
+              <span>Cirugías previas, implantes, dispositivos o condiciones de alerta en emergencia.</span>
+              <span className="font-mono shrink-0">{infoVitalExtra.length}/600</span>
+            </div>
           </div>
 
           {/* Mensaje de auditoría */}

@@ -40,6 +40,7 @@ class Paciente(Base):
     # Datos de salud básicos
     tipo_sangre         = Column(String(5))
     alergias_conocidas  = Column(Text)
+    informacion_vital_extra = Column(Text)
 
     # Control de registro
     usuario_id          = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))

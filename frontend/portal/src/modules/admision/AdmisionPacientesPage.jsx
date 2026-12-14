@@ -589,6 +589,7 @@ export default function AdmisionPacientesPage() {
         paciente={pacienteSeleccionado}
         documento={doc052Activo}
         modo={modo052}
+        cedulaInicial={cedulaNuevoIngreso}
         alGuardar={handleGuardarNuevoF052}
       />
 

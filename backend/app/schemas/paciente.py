@@ -9,7 +9,7 @@ la auto-gestión del perfil clínico del paciente.
 from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 import re
 
 
@@ -33,6 +33,7 @@ class PacienteCreateRequest(BaseModel):
     nombre_contacto_emergencia: Optional[str] = None
     tipo_sangre: Optional[str] = None
     alergias_conocidas: Optional[str] = None
+    informacion_vital_extra: Optional[str] = Field(default=None, max_length=600)
 
     @field_validator("estado_civil")
     @classmethod
@@ -80,10 +81,11 @@ class PacienteCreateRequest(BaseModel):
 class PacienteUpdateClinicoRequest(BaseModel):
     """
     Actualización autónoma de datos clínicos permitidos al paciente:
-    Tipo de sangre y Alergias conocidas.
+    Tipo de sangre, Alergias conocidas e Información Vital Extra.
     """
     tipo_sangre: Optional[str] = None
     alergias_conocidas: Optional[str] = None
+    informacion_vital_extra: Optional[str] = Field(default=None, max_length=600)
 
     @field_validator("tipo_sangre")
     @classmethod
@@ -127,6 +129,7 @@ class PacienteResponse(BaseModel):
     nombre_contacto_emergencia: Optional[str] = None
     tipo_sangre: Optional[str] = None
     alergias_conocidas: Optional[str] = None
+    informacion_vital_extra: Optional[str] = None
     creado_en: Optional[datetime] = None
 
     class Config:

@@ -15,6 +15,7 @@ from app.models.piloto import (                                           # noqa
     CitaConsulta,
     NotaEvolucion,
     OrdenParaclinica,
+    DocumentoExternoPaciente,
 )
 from app.models.security import (                                         # noqa: F401
     SesionActiva,

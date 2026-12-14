@@ -6,10 +6,17 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
 import { obtenerHistorialPacienteBackend } from '../../api/pacientes'
 import { listarOrdenesPacienteAsync } from '../../api/paraclinicos'
+import {
+  ESTADO_VERIFICACION_CONFIG,
+  listarDocumentosExternosPaciente,
+  verificarDocumentoExternoMedico,
+} from '../../api/documentosExternos'
 import VisorPlacaModal from '../laboratorio/VisorPlacaModal'
+import VisorDocumentoExternoModal from './VisorDocumentoExternoModal'
 
 // ── SVG Íconos médicos vectoriales ───────────────────────────
 const IconAlert = () => (
@@ -42,6 +49,12 @@ const IconLab = () => (
   </svg>
 )
 
+const IconUploadDoc = () => (
+  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+  </svg>
+)
+
 const IconClose = () => (
   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -49,10 +62,13 @@ const IconClose = () => (
 )
 
 export default function HistorialClinicoPanel({ paciente, onClose }) {
+  const { usuario } = useAuth()
   const [tabActiva, setTabActiva] = useState('emergencias')
   const [historiasBackend, setHistoriasBackend] = useState([])
   const [ordenesParaclinicas, setOrdenesParaclinicas] = useState([])
+  const [docsExternos, setDocsExternos] = useState([])
   const [placaActiva, setPlacaActiva] = useState(null)
+  const [docExternoActivo, setDocExternoActivo] = useState(null)
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -63,6 +79,16 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
+
+  const cargarExternos = useCallback(async () => {
+    if (!paciente?.cedula) return
+    try {
+      const lista = await listarDocumentosExternosPaciente(paciente.cedula)
+      if (Array.isArray(lista)) setDocsExternos(lista)
+    } catch (err) {
+      console.warn('[HistorialClinicoPanel] Error cargando documentos externos:', err.message)
+    }
+  }, [paciente?.cedula])
 
   useEffect(() => {
     async function cargarHistorial() {
@@ -81,9 +107,24 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
       } catch (err) {
         console.warn('[HistorialClinicoPanel] Error cargando paraclínicos:', err.message)
       }
+      cargarExternos()
     }
     cargarHistorial()
-  }, [paciente?.cedula, paciente?.historia])
+  }, [paciente?.cedula, paciente?.historia, cargarExternos])
+
+  const handleVerificarExterno = async (docId, nuevoEstado, observacion) => {
+    await verificarDocumentoExternoMedico(
+      docId,
+      nuevoEstado,
+      observacion,
+      usuario?.nombre_completo || 'Dr. Médico Tratante'
+    )
+    await cargarExternos()
+  }
+
+  const pendientesExternos = docsExternos.filter(
+    (d) => d.estado_verificacion === 'pendiente_verificacion'
+  ).length
 
   if (!paciente) return null
 
@@ -255,6 +296,23 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
         >
           <IconLab />
           <span>Estudios y Laboratorio ({ordenesParaclinicas.length})</span>
+        </button>
+
+        <button
+          onClick={() => setTabActiva('externos')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+            tabActiva === 'externos'
+              ? 'border-amber-600 text-amber-800 bg-white rounded-t-xl shadow-xs'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <IconUploadDoc />
+          <span>Aportados por Paciente ({docsExternos.length})</span>
+          {pendientesExternos > 0 && (
+            <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black px-1.5 py-0.5 rounded-full">
+              {pendientesExternos} por verificar
+            </span>
+          )}
         </button>
       </div>
 
@@ -508,6 +566,81 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
           </div>
         )}
 
+        {/* Pestaña 5: Documentos Externos Aportados por el Paciente */}
+        {tabActiva === 'externos' && (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-3">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 mt-1 flex-shrink-0" />
+              <div>
+                <p className="font-black uppercase text-[11px] text-amber-900">
+                  Documentos de Origen Externo — Revisión Médica Obligatoria
+                </p>
+                <p className="mt-0.5 text-amber-900/90 leading-relaxed">
+                  Los archivos marcados como <strong>PENDIENTE POR VERIFICAR</strong> fueron escaneados o subidos directamente por el paciente y no han sido validados por una entidad médica del sistema. Ábrelos para cotejarlos y verificarlos clínicamente.
+                </p>
+              </div>
+            </div>
+
+            {docsExternos.length === 0 ? (
+              <div className="text-center py-10 text-xs text-slate-400">
+                Este paciente no ha cargado documentos externos ni escaneos en su historial.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {docsExternos.map((doc) => {
+                  const est =
+                    ESTADO_VERIFICACION_CONFIG[doc.estado_verificacion] ||
+                    ESTADO_VERIFICACION_CONFIG.pendiente_verificacion
+                  return (
+                    <div
+                      key={doc.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 shadow-xs flex flex-col justify-between"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-mono text-[10px] font-black bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                            {doc.codigo_documento}
+                          </span>
+                          <span className={`inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-0.5 rounded-full border ${est.badgeClass}`}>
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ background: est.dotColor }} />
+                            {est.label}
+                          </span>
+                        </div>
+                        <h4 className="text-sm font-black text-slate-900">{doc.titulo}</h4>
+                        <p className="text-[11px] text-slate-600 font-medium">
+                          {doc.tipo_documento} · Origen: {doc.entidad_origen}
+                        </p>
+                        <p className="text-[10px] text-slate-400 font-mono">
+                          Fecha documento: {doc.fecha_documento} · Subido: {doc.subido_en}
+                        </p>
+                        {doc.notas_paciente && (
+                          <p className="text-[11px] text-slate-600 bg-slate-50 rounded-xl px-3 py-1.5 border border-slate-100">
+                            <strong>Paciente indica:</strong> {doc.notas_paciente}
+                          </p>
+                        )}
+                        {doc.observacion_medica && (
+                          <p className="text-[11px] text-slate-700 bg-emerald-50/70 rounded-xl px-3 py-1.5 border border-emerald-200">
+                            <strong>Validación ({doc.verificado_por_nombre}):</strong> {doc.observacion_medica}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <button
+                          onClick={() => setDocExternoActivo(doc)}
+                          className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          Revisar y Verificar
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
       </div>
 
       {placaActiva && (
@@ -515,6 +648,15 @@ export default function HistorialClinicoPanel({ paciente, onClose }) {
           estudio={placaActiva}
           pacienteNombre={paciente.nombre}
           onClose={() => setPlacaActiva(null)}
+        />
+      )}
+
+      {docExternoActivo && (
+        <VisorDocumentoExternoModal
+          documento={docExternoActivo}
+          esMedico={true}
+          onVerificar={handleVerificarExterno}
+          onClose={() => setDocExternoActivo(null)}
         />
       )}
     </div>
