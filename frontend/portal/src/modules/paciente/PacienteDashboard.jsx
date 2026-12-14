@@ -249,6 +249,20 @@ export default function PacienteDashboard() {
     setTimeout(() => setNotificacion(''), 4000)
   }
 
+  const handleGuardarDatosContacto = async (nuevosDatos) => {
+    const data = await actualizarMisDatosContacto({
+      ...nuevosDatos,
+      cedula: usuario?.cedula || datosPaciente.cedula,
+    })
+    if (data) {
+      setPerfilClinico(data)
+    } else {
+      setPerfilClinico((prev) => ({ ...prev, ...nuevosDatos }))
+    }
+    setNotificacion('Datos personales y contacto de emergencia actualizados en tu expediente.')
+    setTimeout(() => setNotificacion(''), 4000)
+  }
+
   const copiarEnlaceQR = () => {
     navigator.clipboard?.writeText(urlFichaQR)
     setCopiado(true)
@@ -428,9 +442,18 @@ export default function PacienteDashboard() {
                   {datosPaciente.informacionVitalExtra ? 'Editar' : '+ Agregar'}
                 </button>
               </div>
-              <div className="sm:col-span-2 pt-1">
-                <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest">Contacto de Resguardo</p>
-                <p className="text-xs font-semibold text-white mt-0.5">{datosPaciente.contactoEmergencia}</p>
+              <div className="sm:col-span-2 pt-1 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest">Contacto de Resguardo</p>
+                  <p className="text-xs font-semibold text-white mt-0.5 truncate">{datosPaciente.contactoEmergencia}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalContactoAbierto(true)}
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[10px] font-bold text-white transition-all cursor-pointer"
+                >
+                  Editar Contacto
+                </button>
               </div>
             </div>
 
@@ -756,6 +779,21 @@ export default function PacienteDashboard() {
           informacion_vital_extra: datosPaciente.informacionVitalExtra
         }}
         alGuardarExitoso={handleGuardarDatosVitales}
+      />
+
+      {/* Modal para auto-gestión de Teléfonos, Correo, Domicilio y Contacto de Emergencia */}
+      <ModalEditarDatosPersonales
+        abierto={modalContactoAbierto}
+        alCerrar={() => setModalContactoAbierto(false)}
+        datosActuales={{
+          telefono_principal: perfilClinico?.telefono_principal || '',
+          correo: perfilClinico?.correo || usuario?.email || '',
+          telefono_emergencia: perfilClinico?.telefono_emergencia || '',
+          nombre_contacto_emergencia: perfilClinico?.nombre_contacto_emergencia || '',
+          direccion: datosPaciente.direccion || '',
+          municipio: perfilClinico?.municipio || 'Sucre',
+        }}
+        alGuardarExitoso={handleGuardarDatosContacto}
       />
 
       {/* Toast Notification */}

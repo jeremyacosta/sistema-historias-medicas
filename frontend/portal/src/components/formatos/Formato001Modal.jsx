@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 //  src/components/formatos/Formato001Modal.jsx
 //  RÉPLICA DIGITAL EXACTA: Formato Oficial MPPS 001 (Récipe Médico)
 //  Instituto Municipal de Salud Ana Francisca Pérez de León
@@ -16,8 +16,6 @@ export default function Formato001Modal({
   modo = 'nuevo', // 'nuevo' | 'ver'
   alGuardar,
 }) {
-  if (!abierto) return null
-
   const esInmutable = modo === 'ver' || documento?.inmutable
 
   const [datos, setDatos] = useState({
@@ -31,6 +29,7 @@ export default function Formato001Modal({
   })
 
   useEffect(() => {
+    if (!abierto) return
     if (documento && documento.datos) {
       setDatos({
         fecha: documento.datos.fecha || documento.fecha?.split(' ')[0] || new Date().toLocaleDateString('es-VE'),
@@ -91,6 +90,8 @@ export default function Formato001Modal({
   const textareaClass = esInmutable
     ? 'w-full bg-slate-50/40 border border-slate-200 rounded p-3 font-mono text-xs text-slate-900 resize-none select-text cursor-default h-64'
     : 'w-full bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 focus:border-blue-600 rounded p-3 font-mono text-xs text-slate-900 focus:outline-none transition-colors resize-none h-64'
+
+  if (!abierto) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">

@@ -6,18 +6,39 @@
 //  © 2026 · Jeremy Acosta & Eli Araujo · USM · MPPS DS-7
 // ============================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 export default function ModalEditarDatosPersonales({ abierto, alCerrar, datosActuales, alGuardarExitoso }) {
-  if (!abierto) return null
-
   const [telefonoPrincipal, setTelefonoPrincipal] = useState(datosActuales?.telefono_principal || '')
+  const [correo, setCorreo] = useState(datosActuales?.correo || '')
   const [telefonoEmergencia, setTelefonoEmergencia] = useState(datosActuales?.telefono_emergencia || '')
   const [nombreContactoEmergencia, setNombreContactoEmergencia] = useState(datosActuales?.nombre_contacto_emergencia || '')
   const [direccion, setDireccion] = useState(datosActuales?.direccion || '')
   const [municipio, setMunicipio] = useState(datosActuales?.municipio || 'Sucre')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (abierto) {
+      setTelefonoPrincipal(datosActuales?.telefono_principal || '')
+      setCorreo(datosActuales?.correo || '')
+      setTelefonoEmergencia(datosActuales?.telefono_emergencia || '')
+      setNombreContactoEmergencia(datosActuales?.nombre_contacto_emergencia || '')
+      setDireccion(datosActuales?.direccion || '')
+      setMunicipio(datosActuales?.municipio || 'Sucre')
+      setError('')
+    }
+  }, [
+    abierto,
+    datosActuales?.telefono_principal,
+    datosActuales?.correo,
+    datosActuales?.telefono_emergencia,
+    datosActuales?.nombre_contacto_emergencia,
+    datosActuales?.direccion,
+    datosActuales?.municipio,
+  ])
+
+  if (!abierto) return null
 
   const manejarEnvio = async (e) => {
     e.preventDefault()
@@ -26,6 +47,7 @@ export default function ModalEditarDatosPersonales({ abierto, alCerrar, datosAct
     try {
       await alGuardarExitoso({
         telefono_principal: telefonoPrincipal.trim(),
+        correo: correo.trim() || null,
         telefono_emergencia: telefonoEmergencia.trim(),
         nombre_contacto_emergencia: nombreContactoEmergencia.trim(),
         direccion: direccion.trim(),
@@ -56,12 +78,13 @@ export default function ModalEditarDatosPersonales({ abierto, alCerrar, datosAct
                 Datos Personales & Contacto
               </h3>
               <p className="text-xs text-slate-500 font-medium">
-                Actualización de Números Telefónicos y Domicilio
+                Actualización de Teléfonos, Correo y Domicilio
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={alCerrar}
             disabled={guardando}
             className="w-8 h-8 rounded-full bg-slate-200/60 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
@@ -83,18 +106,31 @@ export default function ModalEditarDatosPersonales({ abierto, alCerrar, datosAct
             </div>
           )}
 
-          {/* Teléfono Principal */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Teléfono Principal (Móvil / WhatsApp)
-            </label>
-            <div className="relative">
+          {/* Teléfono Principal y Correo */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Teléfono Principal
+              </label>
               <input
                 type="text"
                 value={telefonoPrincipal}
                 onChange={(e) => setTelefonoPrincipal(e.target.value)}
                 placeholder="Ej: 0412-3334455"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono text-slate-800 focus:border-emerald-600 focus:outline-none bg-slate-50/50"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Correo Electrónico
+              </label>
+              <input
+                type="email"
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
+                placeholder="Ej: paciente@correo.com"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none bg-slate-50/50"
               />
             </div>
           </div>

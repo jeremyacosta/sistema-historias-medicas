@@ -7,8 +7,7 @@
 // ============================================================
 
 import { useState } from 'react'
-
-const API_BASE = 'http://localhost:8000/api/v1'
+import apiClient from '../../api/client'
 
 export default function VerificadorSHA256Panel() {
   const [folio, setFolio] = useState('')
@@ -27,28 +26,13 @@ export default function VerificadorSHA256Panel() {
     setResultado(null)
 
     try {
-      const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-      const res = await fetch(`${API_BASE}/admin/verificar-integridad`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          folio: folio.trim().toUpperCase(),
-          hash_esperado: hashEsperado.trim() || undefined,
-        }),
+      const res = await apiClient.post('/admin/verificar-integridad', {
+        folio: folio.trim().toUpperCase(),
+        hash_esperado: hashEsperado.trim() || undefined,
       })
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.detail || 'Error al verificar integridad.')
-      }
-
-      setResultado(data)
+      setResultado(res.data)
     } catch (err) {
-      setError(err.message || 'Error de conexión con el servidor forense.')
+      setError(err.response?.data?.detail || err.message || 'Error de conexión con el servidor forense.')
     } finally {
       setCargando(false)
     }

@@ -17,8 +17,6 @@ export default function Formato051Modal({
   modo = 'nuevo', // 'nuevo' | 'ver'
   alGuardar,
 }) {
-  if (!abierto) return null
-
   const esInmutable = modo === 'ver' || Boolean(documento?.inmutable)
 
   // Estado completo con TODOS los campos de la planilla oficial Excel (R1-R108)
@@ -157,16 +155,17 @@ export default function Formato051Modal({
   })
 
   useEffect(() => {
+    if (!abierto) return
     if (documento && documento.datos) {
-      setDatos({
-        ...datos,
+      setDatos((prev) => ({
+        ...prev,
         ...documento.datos,
         historia_numero: documento.datos.historia_numero || paciente?.numero_historia || '',
         nombre_paciente: documento.datos.nombre_paciente || paciente?.nombre_completo || '',
         cedula_pasaporte: documento.datos.cedula_pasaporte || documento.datos.cedula || (paciente ? `${paciente.tipo_cedula || 'V'}-${paciente.cedula}` : ''),
         fecha: documento.datos.fecha || documento.fecha?.split(' ')[0] || new Date().toLocaleDateString('es-VE'),
         hora: documento.datos.hora || documento.fecha?.split(' ')[1] || '08:00',
-      })
+      }))
     } else if (paciente) {
       setDatos((prev) => ({
         ...prev,
@@ -248,6 +247,8 @@ export default function Formato051Modal({
   const textareaClass = esInmutable
     ? 'w-full bg-slate-50/40 border border-slate-200 rounded p-2 text-xs text-slate-900 resize-none select-text cursor-default font-medium'
     : 'w-full bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 focus:border-blue-600 rounded p-2 text-xs text-slate-900 focus:outline-none transition-colors resize-y'
+
+  if (!abierto) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">

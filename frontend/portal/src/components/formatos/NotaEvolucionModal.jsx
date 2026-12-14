@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 //  src/components/formatos/NotaEvolucionModal.jsx
 //  NOTA OFICIAL DE EVOLUCIÓN Y MODIFICACIÓN CLÍNICA (FOLIADA)
 //  Instituto Municipal de Salud Ana Francisca Pérez de León
@@ -15,8 +15,6 @@ export default function NotaEvolucionModal({
   modo = 'nuevo', // 'nuevo' | 'ver'
   alGuardar,
 }) {
-  if (!abierto) return null
-
   const esInmutable = modo === 'ver' || documento?.inmutable
 
   const [datos, setDatos] = useState({
@@ -33,14 +31,15 @@ export default function NotaEvolucionModal({
   })
 
   useEffect(() => {
+    if (!abierto) return
     if (documento && documento.datos) {
-      setDatos({
-        ...datos,
+      setDatos((prev) => ({
+        ...prev,
         ...documento.datos,
         fecha: documento.datos.fecha || documento.fecha?.split(' ')[0] || new Date().toLocaleDateString('es-VE'),
         hora: documento.datos.hora || documento.fecha?.split(' ')[1] || '08:00',
         medico: documento.datos.medico || documento.medico || 'Dr. Héctor Morales',
-      })
+      }))
     } else if (paciente) {
       setDatos({
         fecha: new Date().toLocaleDateString('es-VE'),
@@ -95,6 +94,8 @@ export default function NotaEvolucionModal({
   const textareaClass = esInmutable
     ? 'w-full bg-slate-50/40 border border-slate-200 rounded p-2 text-xs text-slate-900 resize-none select-text cursor-default'
     : 'w-full bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 focus:border-blue-600 rounded p-2 text-xs text-slate-900 focus:outline-none transition-colors resize-y'
+
+  if (!abierto) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">

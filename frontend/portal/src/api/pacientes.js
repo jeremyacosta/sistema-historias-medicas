@@ -585,19 +585,55 @@ export const actualizarMiPerfilClinico = async ({
  */
 export const actualizarMisDatosContacto = async ({
   telefono_principal,
+  correo,
   telefono_emergencia,
   nombre_contacto_emergencia,
   direccion,
   municipio,
+  cedula,
 }) => {
-  const res = await apiClient.patch('/pacientes/me/contacto', {
+  const token = localStorage.getItem('access_token') || ''
+  const esDemo = token.startsWith('demo-token-')
+  const payload = {
     telefono_principal,
+    correo: correo || null,
     telefono_emergencia,
     nombre_contacto_emergencia,
     direccion,
     municipio,
-  })
-  return getData(res)
+  }
+
+  let dataServidor = null
+  if (!esDemo) {
+    try {
+      const res = await apiClient.patch('/pacientes/me/contacto', payload)
+      dataServidor = getData(res)
+    } catch (err) {
+      if (err.response && err.response.status >= 400 && err.response.status < 500) {
+        throw err
+      }
+      console.warn('[actualizarMisDatosContacto] Fallback local por servidor no disponible:', err.message)
+    }
+  }
+
+  const cedulaLimpia = String(cedula || getUsuarioLocalCedula() || dataServidor?.cedula || '').replace(/\D/g, '')
+  const list = getStoredPacientes()
+  const idx = list.findIndex((p) => String(p.cedula).replace(/\D/g, '') === cedulaLimpia)
+  if (idx !== -1) {
+    list[idx] = {
+      ...list[idx],
+      ...(telefono_principal !== undefined ? { telefono_principal } : {}),
+      ...(correo !== undefined ? { correo } : {}),
+      ...(telefono_emergencia !== undefined ? { telefono_emergencia } : {}),
+      ...(nombre_contacto_emergencia !== undefined ? { nombre_contacto_emergencia } : {}),
+      ...(direccion !== undefined ? { direccion } : {}),
+      ...(municipio !== undefined ? { municipio } : {}),
+    }
+    saveStoredPacientes(list)
+    return dataServidor || enriquecerConFolios(list[idx])
+  }
+
+  return dataServidor || payload
 }
 
 /**
