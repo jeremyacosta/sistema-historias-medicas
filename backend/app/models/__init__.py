@@ -13,6 +13,7 @@ from app.models.morbilidad import ActividadMorbilidad                    # noqa:
 from app.models.receta import RecetaMedica001                            # noqa: F401
 from app.models.teleconsulta import CitaTeleconsulta, MensajeTeleconsulta  # noqa: F401
 from app.models.registro_online import SolicitudRegistroPaciente            # noqa: F401
+from app.models.digitalizacion import DocumentoDigitalizado                 # noqa: F401
 from app.models.piloto import (                                           # noqa: F401
     CitaConsulta,
     NotaEvolucion,
